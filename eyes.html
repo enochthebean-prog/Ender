@@ -1,0 +1,1679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ender</title>
+<style>
+  :root{
+    --bg: #0b0d0f;
+    --eye: rgb(53,230,208);
+    --eye-rgb: 53,230,208;
+  }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html, body{ height:100%; }
+  body{
+    background: var(--bg);
+    overflow: hidden;
+    touch-action: none;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #stage{
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7vmin;
+    transition: opacity .32s ease, transform .32s cubic-bezier(.4,0,.2,1);
+  }
+  #stage.hidden{ opacity: 0; transform: scale(.55); }
+
+  .slot{ position: relative; will-change: transform; }
+  .slot.l{ width: 17.5vmin; height: 17.5vmin; margin-top: 4vmin; }
+  .slot.r{ width: 22vmin;   height: 22vmin; }
+
+  .body{
+    position: absolute;
+    inset: 0;
+    background: var(--eye);
+    overflow: hidden;
+    will-change: transform, border-radius;
+  }
+
+  /* Background-coloured eyelid: slides down over the eye and tilts to make brows. */
+  .lid{
+    position: absolute;
+    left: -40%; top: 0;
+    width: 180%; height: 140%;
+    background: var(--bg);
+    transform-origin: 50% 100%;
+    will-change: transform;
+  }
+
+  /* ---- clock readout ---- */
+  #clock{
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2.2vmin;
+    opacity: 0;
+    transform: scale(.7);
+    pointer-events: none;
+    transition: opacity .32s ease, transform .38s cubic-bezier(.2,1.3,.4,1);
+  }
+  #clock.on{ opacity: 1; transform: scale(1); }
+  #clock .t{
+    font-size: 19vmin;
+    font-weight: 700;
+    line-height: .9;
+    letter-spacing: .02em;
+    color: var(--eye);
+    text-shadow: 0 0 2vmin rgba(var(--eye-rgb),.6), 0 0 8vmin rgba(var(--eye-rgb),.35);
+    font-variant-numeric: tabular-nums;
+  }
+  #clock .t small{ font-size: .34em; margin-left: .18em; opacity: .85; }
+  #clock .zone{
+    font-size: 1.9vmin;
+    letter-spacing: .5em;
+    text-indent: .5em;
+    color: rgba(var(--eye-rgb),.55);
+  }
+
+  /* ---- hold-to-talk pill ---- */
+  #mic{
+    position: fixed;
+    left: 50%; bottom: 10vh;
+    transform: translateX(-50%);
+    display: flex; align-items: center; gap: .7em;
+    padding: .6em 1.1em;
+    background: transparent;
+    border: 1px solid #263034;
+    border-radius: 99px;
+    color: #4a5a5e;
+    font: inherit; font-size: 11px; letter-spacing: .16em;
+    cursor: pointer;
+    user-select: none;
+    transition: opacity .5s ease, border-color .2s, color .2s;
+  }
+  #mic .dot{
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #2f3d41;
+    transition: background .15s, box-shadow .15s;
+  }
+  #mic.live{
+    border-color: rgba(var(--eye-rgb),.7);
+    color: rgba(var(--eye-rgb),.9);
+  }
+  #mic.live .dot{
+    background: var(--eye);
+    box-shadow: 0 0 10px rgba(var(--eye-rgb),.9);
+    animation: pulse .9s ease-in-out infinite;
+  }
+  @keyframes pulse{ 50%{ transform: scale(1.45); opacity:.55; } }
+  #mic.off{ opacity: .3; cursor: default; }
+
+  #hint{
+    position: fixed;
+    left: 50%; bottom: 3.5vh;
+    transform: translateX(-50%);
+    color: #3c4a4e;
+    font-size: 11px;
+    letter-spacing: .08em;
+    text-align: center;
+    line-height: 1.9;
+    white-space: nowrap;
+    pointer-events: none;
+    transition: opacity .8s ease;
+    user-select: none;
+  }
+  #hint.gone{ opacity: 0; }
+  #hint b{ color:#5d7276; font-weight:600; }
+
+  #diag{
+    position: fixed;
+    left: 14px; top: 14px;
+    max-width: 46vw;
+    padding: 10px 12px;
+    border: 1px solid #22303a;
+    border-radius: 6px;
+    background: rgba(8,12,15,.92);
+    color: #6f8e96;
+    font-size: 11px;
+    line-height: 1.65;
+    white-space: pre;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .25s ease;
+    overflow: hidden;
+  }
+  #diag.on{ opacity: 1; }
+
+  #notice{
+    position: fixed;
+    left: 50%; top: 5vh;
+    transform: translateX(-50%);
+    max-width: 82vw;
+    padding: .8em 1.2em;
+    border: 1px solid #3a2a2a;
+    border-radius: 8px;
+    background: #16100f;
+    color: #c08a7a;
+    font-size: 12px;
+    line-height: 1.6;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .4s ease;
+  }
+  #notice.on{ opacity: 1; }
+
+  /* score pips, shown during games */
+  #score{
+    position: fixed;
+    left: 50%; top: 6vh;
+    transform: translateX(-50%);
+    display: flex; gap: 1.4em;
+    font-size: 12px; letter-spacing: .22em;
+    color: rgba(var(--eye-rgb),.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .4s ease;
+  }
+  #score.on{ opacity: 1; }
+  #score b{ color: rgba(var(--eye-rgb),.95); font-weight: 700; }
+
+  @media (max-width: 620px){
+    #hint{ font-size: 9.5px; white-space: normal; max-width: 88vw; }
+    #mic{ bottom: 14vh; }
+  }
+
+  #connectToggle { position:fixed; right:20px; top:20px; z-index:10; }
+  .voice-ui button, #connectToggle {background:#101e22;color:#b4e6df;border:1px solid #31565b;border-radius:12px;padding:10px 14px;font:inherit;cursor:pointer;}
+  .voice-ui button:disabled{opacity:.4;cursor:wait;}
+  #connection {position:fixed;right:20px;top:70px;z-index:11;width:min(370px,calc(100vw - 40px));max-height:calc(100vh - 100px);overflow:auto;padding:22px;background:rgba(10,19,23,.97);border:1px solid #31565b;border-radius:18px;color:#c8e7e3;font-size:12px;line-height:1.7;touch-action:auto;}
+  #connection[hidden]{display:none;}
+  #connection h2{font-size:17px;margin-bottom:12px;}
+  #connection label {display:block;margin:12px 0 5px;color:#90b5b3;}
+  #connection input, #connection select, #messageInput{width:100%;background:#080e11;border:1px solid #304a50;border-radius:9px;color:#d9f7ee;padding:10px;font:inherit;}
+  #connection p{color:#7f9b9d;margin-top:12px;}
+  .row{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;}
+  #voiceStatus{z-index:13;position:fixed;top:25px;left:50%;transform:translateX(-50%);font-size:11px;color:#88bbb3;max-width:45vw;text-align:center;}
+  #conversation{z-index:13;position:fixed;bottom:22vh;left:50%;transform:translateX(-50%);width:min(600px,88vw);max-height:18vh;overflow:auto;color:#c5e7e0;font-size:13px;line-height:1.6;touch-action:auto;}
+  #conversation div{padding:6px 12px;background:rgba(11,20,23,.88);border-radius:8px;margin-top:5px;}
+  #conversation .user{color:#8aaba8;}
+  #composer{z-index:13;position:fixed;bottom:3vh;left:50%;transform:translateX(-50%);width:min(600px,88vw);display:flex;gap:8px;}
+  #messageInput{min-width:0;}
+  #hint{display:none;}
+  @media(max-width:620px){#voiceStatus{left:20px;transform:none;max-width:45vw;text-align:left;}#conversation{bottom:25vh;}#mic{bottom:16vh;}}
+
+  #debugToggle{position:fixed;left:20px;bottom:20px;z-index:12;background:#101e22;color:#91bfb8;border:1px solid #31565b;border-radius:10px;padding:9px;font:inherit;font-size:11px;cursor:pointer;}
+  #debugPanel{position:fixed;left:20px;top:65px;width:min(430px,calc(100vw - 40px));max-height:75vh;overflow:auto;z-index:20;padding:20px;background:#0a1317;border:1px solid #31565b;border-radius:16px;color:#a4cfca;font-size:12px;touch-action:auto;}
+  #debugPanel[hidden]{display:none;}#debugPanel pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0;font-size:11px;line-height:1.6;}#debugPanel p{margin:10px 0;color:#779e98;}
+  #liveCaptions{z-index:13;position:fixed;left:50%;bottom:15vh;transform:translateX(-50%);width:min(600px,85vw);font-size:12px;text-align:center;color:#8aaba8;pointer-events:none;}
+  #spokenCaption{color:#bcf0e4;margin-top:4px;}
+  #stage[data-phase="thinking"] .body{animation:thinkingGlow 1.4s ease-in-out infinite;}
+  #stage[data-phase="speaking"] .body{animation:talkGlow .35s ease-in-out infinite alternate;}
+  @keyframes thinkingGlow{50%{filter:brightness(.7);}}@keyframes talkGlow{to{filter:brightness(1.25);}}
+  #diag{display:none;}
+  @media(max-width:620px){#liveCaptions{bottom:21vh;}#debugToggle{bottom:10vh;}#debugPanel{max-height:68vh;}}
+</style>
+</head>
+<body>
+
+<button id="connectToggle" aria-expanded="true" aria-controls="connection" type="button">Connection ⚙</button>
+<div id="voiceStatus" role="status" aria-live="polite">Connect to LM Studio</div>
+<section id="connection" class="voice-ui" aria-label="Voice connection settings">
+<h2>Ender · Voice connection</h2>
+<label for="endpoint">LM Studio server</label><input id="endpoint" value="http://localhost:1234" spellcheck="false">
+<label for="apiToken">Server token (optional)</label><input id="apiToken" type="password" autocomplete="off" placeholder="Only if authentication is enabled">
+<div class="row"><button id="connect" type="button">Connect / refresh models</button><button id="disconnect" type="button">Disconnect</button></div>
+<label for="model">AI model</label><select id="model"><option value="">Connect to list models</option></select>
+<label for="piperVoice">Piper voice</label><select id="piperVoice"></select>
+<label for="speed">Speaking speed</label><input id="speed" type="range" min="0.6" max="1.5" step="0.1" value="1">
+<label for="textOnly" style="display:flex;align-items:center;gap:8px;margin-top:14px;color:#c8e7e3"><input id="textOnly" type="checkbox" style="width:auto;margin:0"> Text only &mdash; show replies, don&rsquo;t speak</label>
+<label for="cameraOn" style="display:flex;align-items:center;gap:8px;margin-top:10px;color:#c8e7e3"><input id="cameraOn" type="checkbox" style="width:auto;margin:0"> Camera &mdash; see when you blink</label>
+<label for="cameraMirror" style="display:flex;align-items:center;gap:8px;margin-top:6px;color:#90b5b3"><input id="cameraMirror" type="checkbox" checked style="width:auto;margin:0"> Mirror tracking (untick if he looks away from you)</label>
+<p id="cameraInfo">Off. Lets him see you blink and follow your face. The model runs on this machine; no video is uploaded.</p>
+<video id="cameraFeed" playsinline muted style="display:none" width="640" height="480"></video>
+<div class="row"><button id="testVoice" type="button">Test voice</button><button id="clearChat" type="button">Clear conversation</button></div>
+<p id="connectionInfo">Enable LM Studio's local server. Nemotron Nano 4B is preferred when installed.</p>
+<p>Click Listen or press Space, then speak. Ender waits briefly after you finish speaking. Listening pauses during replies. Microphone transcription uses your browser's speech service and may need internet. Replies and Piper speech run locally.</p>
+<p><a href="http://localhost:8765" style="color:#b4e6df">Open running Ender</a> · Start the launcher before opening this page.</p>
+<p>If microphone support is unavailable, open in Chrome or Edge, or type below.</p>
+</section>
+<button id="debugToggle" type="button" aria-controls="debugPanel">Debug</button>
+<section id="debugPanel" class="voice-ui" hidden aria-label="Ender diagnostics">
+<h2>Ender diagnostics</h2><p>State: <span id="debugPhase">idle</span></p>
+<pre id="debugMetrics">Timings appear after a reply.</pre><pre id="debugHealth">Run checks to inspect the bridge and installed voice.</pre>
+<div class="row"><button id="debugCheck" type="button">Run checks</button><button id="debugExport" type="button">Download report</button><button id="debugClear" type="button">Clear logs</button></div>
+<p>First text and first audio timings measure delay from sending your message. Logs omit conversation text, server addresses, and tokens.</p><pre id="debugLog"></pre>
+<p>For model compute errors, reload Nemotron in LM Studio with a 4096-token context. Microphone service errors may require internet or a browser restart.</p>
+</section>
+<div id="liveCaptions" aria-live="polite"><div id="heardCaption"></div><div id="spokenCaption"></div></div>
+<div id="conversation" role="log" aria-label="Conversation" aria-live="polite"></div>
+<form id="composer" class="voice-ui"><input id="messageInput" aria-label="Message Ender" placeholder="Or type a message…" maxlength="4000"><button id="send" type="submit">Send</button><button id="stopVoice" type="button">Stop</button></form>
+<div id="stage">
+  <div class="slot l" id="slotL"><div class="body" id="bodyL"><div class="lid" id="lidL"></div></div></div>
+  <div class="slot r" id="slotR"><div class="body" id="bodyR"><div class="lid" id="lidR"></div></div></div>
+</div>
+
+<div id="clock">
+  <div class="t" id="clockT">--:--</div>
+  <div class="zone">EASTERN</div>
+</div>
+
+<div id="score"></div>
+
+<button id="mic" type="button"><span class="dot"></span><span class="lbl">PRESS SPACE TO LISTEN</span></button>
+
+<div id="hint">
+  <b>ENDER</b> &nbsp;&middot;&nbsp; move to look &nbsp;&middot;&nbsp; click to poke &nbsp;&middot;&nbsp; <b>space</b> to start&nbsp;/&nbsp;stop listening &nbsp;&middot;&nbsp; <b>b</b> blink &nbsp;&middot;&nbsp; <b>d</b> diagnostics &nbsp;&middot;&nbsp; <b>f</b> fullscreen &nbsp;&middot;&nbsp; <b>h</b> hide<br>
+  try: &ldquo;roll your eyes&rdquo; &nbsp;&middot;&nbsp; &ldquo;rock paper scissors&rdquo; &nbsp;&middot;&nbsp; &ldquo;staring contest&rdquo; &nbsp;&middot;&nbsp; &ldquo;guess a number&rdquo; &nbsp;&middot;&nbsp; &ldquo;memory game&rdquo; &nbsp;&middot;&nbsp; &ldquo;what time is it&rdquo; &nbsp;&middot;&nbsp; &ldquo;turn purple&rdquo;
+</div>
+
+<pre id="diag"></pre>
+<div id="notice"></div>
+
+<script src="/stream.js"></script>
+<script>
+(() => {
+  'use strict';
+  if (!window.EnderStream){
+    document.getElementById('voiceStatus').textContent='Open http://localhost:8765 after starting the Ender launcher.';
+    const note=document.getElementById('notice');
+    note.textContent='This HTML needs the Ender voice server. Start-Ender.command (Mac) or Start-Ender.bat (Windows), then open http://localhost:8765.';
+    note.classList.add('on');
+    return;
+  }
+
+  // ================================================================ moods
+  // sy/sx  squash          lid   0 open .. 1 closed      lift  % of eye height
+  // r      corner radius   tilt  brow angle (mirrored)   rot   eye rotation (mirrored)
+  // gy     resting gaze    skew  lean (mirrored)         blinks blink-rate multiplier
+  // Any key suffixed R overrides that value for the RIGHT eye only (asymmetry).
+  const MOODS = {
+    neutral:    { sy:1.00, sx:1.00, r:30, lid:0.00, tilt:  0, lift: 0, skew:0, rot: 0, gy: 0.00, blinks:1.00, origin:'50% 50%',  glow:1.00 },
+    happy:      { sy:0.55, sx:1.06, r:44, lid:0.00, tilt:  0, lift: 8, skew:0, rot: 0, gy:-0.10, blinks:1.30, origin:'50% 100%', glow:1.15 },
+    angry:      { sy:0.74, sx:1.02, r:26, lid:0.34, tilt:-17, lift: 0, skew:4, rot: 0, gy: 0.05, blinks:0.75, origin:'50% 100%', glow:1.10 },
+    sad:        { sy:0.80, sx:0.98, r:34, lid:0.26, tilt: 15, lift: 7, skew:0, rot: 0, gy: 0.30, blinks:1.40, origin:'50% 0%',   glow:0.80 },
+    sleepy:     { sy:0.50, sx:1.00, r:32, lid:0.52, tilt:  0, lift: 6, skew:0, rot: 0, gy: 0.35, blinks:2.20, origin:'50% 100%', glow:0.65 },
+    surprised:  { sy:1.16, sx:1.10, r:36, lid:0.00, tilt:  0, lift:-4, skew:0, rot: 0, gy:-0.15, blinks:2.00, origin:'50% 50%',  glow:1.30 },
+    suspicious: { sy:0.48, sx:1.05, r:28, lid:0.30, tilt: -5, lift: 2, skew:0, rot: 0, gy: 0.05, blinks:1.60, origin:'50% 50%',  glow:0.95 },
+    excited:    { sy:1.06, sx:1.04, r:34, lid:0.00, tilt:  0, lift:-2, skew:0, rot: 0, gy:-0.10, blinks:0.80, origin:'50% 50%',  glow:1.35 },
+
+    // ---- new expressions ----
+    bored:      { sy:0.62, sx:1.02, r:30, lid:0.44, tilt:  0, lift: 3, skew:0, rot: 0, gy: 0.18, blinks:1.80, origin:'50% 100%', glow:0.70 },
+    love:       { sy:1.14, sx:1.14, r:48, lid:0.00, tilt:  0, lift:-2, skew:0, rot: 0, gy:-0.05, blinks:1.50, origin:'50% 50%',  glow:1.55 },
+    scared:     { sy:0.80, sx:0.70, r:42, lid:0.10, tilt:  8, lift: 5, skew:0, rot: 0, gy: 0.12, blinks:0.50, origin:'50% 50%',  glow:1.20 },
+    dizzy:      { sy:0.92, sx:0.92, r:48, lid:0.00, tilt:  0, lift: 0, skew:0, rot: 0, gy: 0.00, blinks:1.20, origin:'50% 50%',  glow:1.05 },
+    laugh:      { sy:0.42, sx:1.14, r:48, lid:0.00, tilt:  0, lift:10, skew:0, rot: 0, gy:-0.12, blinks:1.40, origin:'50% 100%', glow:1.25 },
+    cool:       { sy:0.84, sx:1.04, r:18, lid:0.46, tilt:  0, lift: 1, skew:0, rot: 0, gy: 0.00, blinks:1.30, origin:'50% 100%', glow:1.10 },
+    dead:       { sy:0.09, sx:1.16, r:50, lid:0.00, tilt:  0, lift: 2, skew:0, rot: 0, gy: 0.10, blinks:4.00, origin:'50% 50%',  glow:0.50 },
+    mischief:   { sy:0.50, sx:1.06, r:32, lid:0.38, tilt:-20, lift: 4, skew:0, rot: 0, gy:-0.05, blinks:1.10, origin:'50% 100%', glow:1.15 },
+    proud:      { sy:0.60, sx:1.10, r:42, lid:0.00, tilt:  0, lift: 6, skew:0, rot: 0, gy:-0.22, blinks:1.30, origin:'50% 100%', glow:1.30 },
+    sick:       { sy:0.70, sx:0.94, r:36, lid:0.30, tilt:  8, lift: 4, skew:0, rot: 0, gy: 0.22, blinks:1.50, origin:'50% 50%',  glow:0.70 },
+    focused:    { sy:0.54, sx:0.90, r:20, lid:0.22, tilt: -7, lift: 0, skew:0, rot: 0, gy: 0.00, blinks:2.60, origin:'50% 50%',  glow:1.18 },
+
+    // ---- asymmetric: the R-suffixed keys apply to the right eye only ----
+    wink:       { sy:0.80, sx:1.06, r:40, lid:0.00, tilt:  0, lift: 5, skew:0, rot: 0, gy:-0.05, blinks:1.40, origin:'50% 100%', glow:1.20,
+                  syR:0.07, rR:50 },
+    skeptical:  { sy:0.78, sx:1.02, r:30, lid:0.08, tilt:-16, lift: 2, skew:0, rot: 0, gy: 0.05, blinks:1.50, origin:'50% 50%',  glow:1.00,
+                  lidR:0.44, tiltR:3 },
+    confused:   { sy:0.98, sx:1.02, r:36, lid:0.08, tilt: -4, lift: 0, skew:0, rot: 6, gy: 0.02, blinks:1.20, origin:'50% 50%',  glow:1.05,
+                  syR:0.66, sxR:0.96, lidR:0.30, rotR:-10 },
+
+    // ---- rock paper scissors hands ----
+    rpsCount:   { sy:0.88, sx:0.88, r:34, lid:0.00, tilt:  0, lift: 0, skew:0, rot: 0, gy: 0.00, blinks:3.00, origin:'50% 50%',  glow:1.10 },
+    rpsRock:    { sy:0.70, sx:0.70, r:50, lid:0.00, tilt:  0, lift: 0, skew:0, rot: 0, gy: 0.00, blinks:3.00, origin:'50% 50%',  glow:1.15 },
+    rpsPaper:   { sy:0.68, sx:1.42, r: 9, lid:0.00, tilt:  0, lift: 0, skew:0, rot: 0, gy: 0.00, blinks:3.00, origin:'50% 50%',  glow:1.15 },
+    rpsScissor: { sy:1.12, sx:0.38, r:30, lid:0.00, tilt:  0, lift: 0, skew:0, rot:26, gy: 0.00, blinks:3.00, origin:'50% 50%',  glow:1.15 }
+  };
+
+  // Fill in the right-eye values so every mood has the same numeric key set,
+  // which lets the render loop lerp between any two of them.
+  const PER_EYE = ['sy','sx','r','lid','tilt','rot'];
+  for (const name in MOODS){
+    const m = MOODS[name];
+    for (const k of PER_EYE){ if (m[k + 'R'] == null) m[k + 'R'] = m[k]; }
+  }
+
+  const KEYMAP = {
+    '1':'neutral','2':'happy','3':'angry','4':'sad','5':'sleepy',
+    '6':'surprised','7':'suspicious','8':'excited','9':'wink'
+  };
+
+  // ================================================================ colours
+  const PALETTE = {
+    teal:   [ 53,230,208],
+    blue:   [ 64,140,255],
+    purple: [176, 96,255],
+    green:  [ 92,240,126],
+    red:    [255, 86, 86],
+    gold:   [255,196, 64],
+    pink:   [255,110,199],
+    white:  [224,246,255]
+  };
+
+  const el = {
+    stage: document.getElementById('stage'),
+    slot: [document.getElementById('slotL'), document.getElementById('slotR')],
+    body: [document.getElementById('bodyL'), document.getElementById('bodyR')],
+    lid:  [document.getElementById('lidL'),  document.getElementById('lidR')],
+    clock: document.getElementById('clock'),
+    clockT: document.getElementById('clockT'),
+    score: document.getElementById('score'),
+    mic: document.getElementById('mic'),
+    hint: document.getElementById('hint'),
+    notice: document.getElementById('notice'),
+    diag: document.getElementById('diag')
+  };
+  const SIDE = [-1, 1]; // left eye, right eye
+
+  // ================================================================ state
+  const S = {
+    tx: 0, ty: 0,
+    gx: 0, gy: 0, vx: 0, vy: 0,
+    sacX: 0, sacY: 0,
+    blink: 0, blinkStart: -1, blinkDur: 0.22, nextBlink: 0, doubleUp: false, noBlink: false,
+    startle: 0, tremble: 0, glowBias: 1,
+    mood: 'neutral', baseMood: 'neutral', moodUntil: 0,
+    cur: Object.assign({}, MOODS.neutral),
+    col: PALETTE.teal.slice(), colTarget: PALETTE.teal.slice(),
+    lastPointer: -999, nextIdle: 3, idleUntil: 0, idleX: 0, idleY: 0,
+    listenMode: false, listenAmt: 0, hearUntil: -99, hearing: false,
+    holdGazeUntil: 0, holdX: 0, holdY: 0,
+    anim: null,
+    clockPhase: 0, clockAt: 0,
+    game: null, rps: { w:0, l:0, d:0 },
+    facePresent: false, faceX: 0, faceY: 0, faceFresh: -99, faceGoneAt: 0, sawFace: false,
+    note: '',
+    clicks: [],
+    t: 0
+  };
+
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const lerp  = (a, b, t) => a + (b - a) * t;
+  const rand  = (a, b) => a + Math.random() * (b - a);
+  const pick  = arr => arr[Math.floor(Math.random() * arr.length)];
+  const ease  = t => t < .5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2) / 2;
+
+  function scheduleBlink(now){ S.nextBlink = now + rand(2.2, 6.4) * S.cur.blinks; }
+  function startBlink(now, dur){ S.blinkStart = now; S.blinkDur = dur || 0.2; }
+
+  function setMood(name, seconds){
+    if (!MOODS[name]) return;
+    S.mood = name;
+    if (seconds){ S.moodUntil = S.t + seconds; }
+    else { S.baseMood = name; S.moodUntil = 0; }
+    scheduleBlink(S.t);
+  }
+  function setColor(name){
+    const c = PALETTE[name];
+    if (c) S.colTarget = c.slice();
+  }
+  function glance(x, y, seconds){
+    S.holdX = x; S.holdY = y;
+    S.holdGazeUntil = S.t + (seconds || 1.4);
+  }
+  // scripted gaze moves: roll, nod, shake, wiggle
+  function animate(type, dur){ S.anim = { type: type, start: S.t, dur: dur }; }
+
+  // tiny scheduler so sequences (countdowns, games) read top-to-bottom
+  let timers = [];
+  function after(sec, fn){ timers.push({ at: S.t + sec, fn: fn }); }
+  function clearTimers(){ timers = []; }
+
+  // ================================================================ voice (chirps, not words)
+  let AC = null;
+  function audio(){
+    if (!AC){
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) AC = new Ctx();
+    }
+    if (AC && AC.state === 'suspended') { const r = AC.resume(); if (r && r.catch) r.catch(() => {}); }
+    return AC;
+  }
+  function chirp(notes, vol){
+    if (window.ENDER_VOICE && (window.ENDER_VOICE.connected || window.ENDER_VOICE.paused)) return;
+    const ac = audio();
+    if (!ac || !notes) return;
+    const master = ac.createGain();
+    master.gain.value = (vol == null ? 0.13 : vol);
+    master.connect(ac.destination);
+    let t0 = ac.currentTime + 0.01;
+    for (const n of notes){
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = n.type || 'square';
+      o.frequency.setValueAtTime(n.f, t0);
+      if (n.to) o.frequency.exponentialRampToValueAtTime(n.to, t0 + n.d);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(1, t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + n.d);
+      o.connect(g); g.connect(master);
+      o.start(t0); o.stop(t0 + n.d + 0.03);
+      t0 += n.d * 0.82;
+    }
+  }
+  const VOICE = {
+    ack:      [{f:520,to:900,d:.09},{f:900,to:1260,d:.10}],
+    happy:    [{f:600,to:900,d:.07},{f:850,to:1200,d:.07},{f:1100,to:1650,d:.13}],
+    angry:    [{f:300,to:175,d:.13,type:'sawtooth'},{f:250,to:140,d:.17,type:'sawtooth'}],
+    sad:      [{f:640,to:420,d:.18},{f:430,to:255,d:.26}],
+    sleepy:   [{f:520,to:190,d:.5,type:'triangle'}],
+    surprise: [{f:900,to:1500,d:.07},{f:1500,to:1080,d:.06},{f:1750,d:.10}],
+    confused: [{f:700,to:500,d:.11},{f:520,to:780,d:.11},{f:600,to:420,d:.14}],
+    curious:  [{f:600,to:900,d:.13}],
+    color:    [{f:700,to:1150,d:.09},{f:1150,d:.08,type:'triangle'}],
+    time:     [{f:780,d:.07},{f:990,d:.07},{f:1180,d:.07},{f:1570,d:.15}],
+    listen:   [{f:1250,d:.05,type:'triangle'}],
+    heard:    [{f:1500,d:.04,type:'triangle'},{f:1950,d:.06,type:'triangle'}],
+    // new
+    groan:    [{f:430,to:300,d:.34,type:'sawtooth'},{f:290,to:250,d:.2,type:'sawtooth'}],
+    laugh:    [{f:950,d:.05},{f:720,d:.05},{f:980,d:.05},{f:740,d:.05},{f:1020,d:.09}],
+    love:     [{f:660,to:990,d:.12},{f:990,to:1320,d:.10},{f:1320,d:.16,type:'triangle'}],
+    scared:   [{f:1200,to:700,d:.07},{f:1300,to:760,d:.07},{f:1400,to:800,d:.1}],
+    win:      [{f:700,d:.06},{f:900,d:.06},{f:1200,d:.06},{f:1650,d:.17}],
+    lose:     [{f:620,to:420,d:.15},{f:430,to:240,d:.24,type:'sawtooth'}],
+    tie:      [{f:760,d:.09},{f:760,d:.11}],
+    count:    [{f:880,d:.07,type:'triangle'}],
+    think:    [{f:600,d:.08},{f:520,d:.08},{f:660,d:.11}],
+    up:       [{f:620,to:1150,d:.17}],
+    down:     [{f:1150,to:540,d:.19}],
+    dead:     [{f:400,to:110,d:.6,type:'sawtooth'}],
+    cool:     [{f:520,d:.1,type:'triangle'},{f:700,d:.16,type:'triangle'}]
+  };
+  const MOOD_VOICE = {
+    happy:'happy', angry:'angry', sad:'sad', sleepy:'sleepy', surprised:'surprise',
+    excited:'happy', suspicious:'curious', neutral:'ack', bored:'groan', love:'love',
+    scared:'scared', dizzy:'confused', laugh:'laugh', cool:'cool', dead:'dead',
+    mischief:'curious', proud:'win', sick:'sad', focused:'think', wink:'ack',
+    skeptical:'curious', confused:'confused'
+  };
+  function moodChirp(name){ chirp(VOICE[MOOD_VOICE[name]] || VOICE.ack); }
+
+  // ================================================================ clock
+  const TIME_FMT = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', hour12: true
+  });
+  function paintClock(){
+    const parts = TIME_FMT.formatToParts(new Date());
+    let hm = '', ap = '';
+    for (const p of parts){
+      if (p.type === 'hour' || p.type === 'minute' || p.type === 'literal') hm += p.value;
+      if (p.type === 'dayPeriod') ap = p.value;
+    }
+    el.clockT.innerHTML = hm.trim() + '<small>' + ap + '</small>';
+  }
+  function showClock(){
+    if (S.clockPhase) return;
+    S.clockPhase = 1;
+    S.clockAt = S.t + 0.5;
+    glance(0, -0.85, 0.6);
+    setMood('surprised', 0.6);
+  }
+
+  // ================================================================ signature moves
+  function eyeRoll(){
+    chirp(VOICE.groan);
+    animate('roll', 1.15);
+    setMood('bored', 1.9);
+  }
+  function nod(){ animate('nod', 0.85); }
+  function shake(){ animate('shake', 0.8); }
+  function dance(){
+    setMood('excited', 3.2);
+    animate('wiggle', 3.0);
+    chirp(VOICE.happy);
+    after(1.0, () => chirp(VOICE.laugh, .1));
+    after(2.0, () => chirp(VOICE.happy, .11));
+  }
+  function spin(){
+    setMood('dizzy', 2.6);
+    animate('roll', 1.0);
+    after(1.0, () => animate('roll', 0.8));
+    chirp(VOICE.confused);
+    after(1.9, () => { setMood('confused', 1.2); chirp(VOICE.curious); });
+  }
+
+  // ================================================================ scoreboard
+  function showScore(html){
+    el.score.innerHTML = html;
+    el.score.classList.add('on');
+  }
+  function hideScore(){ el.score.classList.remove('on'); }
+
+  // ================================================================ games
+  function endGame(quiet){
+    S.game = null;
+    S.noBlink = false;
+    S.tremble = 0;
+    hideScore();
+    if (!quiet) setMood('neutral');
+  }
+
+  // ---- rock paper scissors ----
+  const RPS_MOOD = { rock:'rpsRock', paper:'rpsPaper', scissors:'rpsScissor' };
+  const RPS_BEATS = { rock:'scissors', paper:'rock', scissors:'paper' };
+
+  function rpsBoard(){
+    showScore('ENDER <b>' + S.rps.w + '</b>&nbsp; YOU <b>' + S.rps.l + '</b>&nbsp; DRAW <b>' + S.rps.d + '</b>');
+  }
+  function startRPS(){
+    clearTimers();
+    S.game = { name: 'rps', stage: 'count' };
+    rpsBoard();
+    setMood('excited', 0.5);
+    chirp(VOICE.ack);
+    // three beats, then he waits for your move
+    [0.45, 0.95, 1.45].forEach((d, i) => after(d, () => {
+      setMood('rpsCount', 0.3);
+      S.startle = 0.9;
+      chirp(VOICE.count, 0.1 + i * 0.02);
+    }));
+    after(1.95, () => {
+      if (!S.game || S.game.name !== 'rps') return;
+      S.game.stage = 'await';
+      setMood('suspicious');
+      chirp(VOICE.think, 0.1);
+    });
+  }
+  function playRPS(playerMove){
+    clearTimers();
+    if (!S.game || S.game.name !== 'rps'){ S.game = { name: 'rps', stage: 'await' }; rpsBoard(); }
+    const his = pick(['rock', 'paper', 'scissors']);
+    S.game.stage = 'reveal';
+    setMood(RPS_MOOD[his]);
+    S.startle = 1;
+    chirp(VOICE.count, 0.12);
+
+    after(1.25, () => {
+      if (RPS_BEATS[his] === playerMove){
+        S.rps.w++; rpsBoard(); S.note='you just won a round of rock paper scissors';
+        setMood('proud', 2.2); chirp(VOICE.win); nod();
+      } else if (RPS_BEATS[playerMove] === his){
+        S.rps.l++; rpsBoard(); S.note='you just lost a round of rock paper scissors';
+        setMood('sad', 1.4); chirp(VOICE.lose); shake();
+        after(1.5, () => { setMood('angry', 1.2); chirp(VOICE.angry, .1); });
+      } else {
+        S.rps.d++; rpsBoard(); S.note='you just drew a round of rock paper scissors';
+        setMood('skeptical', 1.8); chirp(VOICE.tie);
+      }
+      after(3.4, () => {
+        if (S.game && S.game.name === 'rps'){ S.game.stage = 'await'; setMood('neutral'); }
+      });
+    });
+  }
+
+  // ---- staring contest ----
+  function startStare(){
+    clearTimers();
+    S.game = { name: 'stare', until: S.t + rand(7, 17) };
+    S.noBlink = true;
+    setMood('focused');
+    glance(0, 0, 3);
+    chirp(VOICE.think);
+    showScore((window.ENDER_CAMERA && window.ENDER_CAMERA.ready) ? 'DON&rsquo;T BLINK &mdash; I&rsquo;M WATCHING' : 'DON&rsquo;T BLINK');
+  }
+  function stareLose(){          // Ender blinked first
+    clearTimers();
+    startBlink(S.t, 0.3);
+    S.noBlink = false;
+    S.note = 'you blinked first and lost the staring contest';
+    setMood('sad', 1.6);
+    chirp(VOICE.lose);
+    shake();
+    after(1.8, () => { setMood('angry', 1.3); chirp(VOICE.angry, .1); });
+    after(3.2, () => endGame());
+  }
+  function stareWin(){           // you blinked first
+    clearTimers();
+    S.noBlink = false;
+    S.note = 'they blinked first, so you won the staring contest';
+    setMood('proud', 2.2);
+    chirp(VOICE.win);
+    nod();
+    after(2.4, () => { setMood('mischief', 1.2); chirp(VOICE.laugh, .11); });
+    after(3.8, () => endGame());
+  }
+
+  // ---- guess the number ----
+  function startGuess(){
+    clearTimers();
+    S.game = { name: 'guess', n: Math.floor(rand(1, 11)), tries: 0 };
+    setMood('mischief', 1.6);
+    chirp(VOICE.think);
+    showScore('GUESS 1&ndash;10');
+  }
+  function doGuess(n){
+    const g = S.game;
+    g.tries++;
+    if (n === g.n){
+      showScore('GOT IT IN <b>' + g.tries + '</b>'); S.note='they guessed your number in ' + g.tries + ' tries';
+      setMood('excited', 2.4);
+      chirp(VOICE.win);
+      nod();
+      after(2.8, () => endGame());
+    } else if (n < g.n){
+      showScore('HIGHER');
+      setMood('surprised', 1.0);
+      glance(0, -0.85, 1.2);
+      chirp(VOICE.up);
+    } else {
+      showScore('LOWER');
+      setMood('suspicious', 1.0);
+      glance(0, 0.85, 1.2);
+      chirp(VOICE.down);
+    }
+  }
+
+  // ---- colour memory (say the colours back) ----
+  const SIMON = ['red', 'blue', 'green', 'gold'];
+  const SIMON_TONE = { red: 440, blue: 590, green: 740, gold: 980 };
+
+  function startSimon(){
+    clearTimers();
+    S.game = { name: 'simon', seq: [], input: 0, stage: 'show' };
+    setMood('focused', 1.0);
+    after(0.6, simonNextRound);
+  }
+  function simonNextRound(){
+    const g = S.game;
+    if (!g || g.name !== 'simon') return;
+    g.seq.push(pick(SIMON));
+    g.input = 0;
+    g.stage = 'show';
+    showScore('ROUND <b>' + g.seq.length + '</b> &nbsp; WATCH');
+    setMood('neutral');
+    g.seq.forEach((c, i) => after(0.3 + i * 0.8, () => {
+      if (!S.game || S.game.name !== 'simon') return;
+      setColor(c);
+      S.startle = 1;
+      chirp([{ f: SIMON_TONE[c], d: .22, type: 'triangle' }], 0.14);
+    }));
+    after(0.3 + g.seq.length * 0.8 + 0.45, () => {
+      if (!S.game || S.game.name !== 'simon') return;
+      setColor('teal');
+      S.game.stage = 'input';
+      showScore('ROUND <b>' + S.game.seq.length + '</b> &nbsp; YOUR TURN');
+      setMood('suspicious');
+      chirp(VOICE.curious, 0.1);
+    });
+  }
+  function simonGuess(colour){
+    const g = S.game;
+    if (g.stage !== 'input') return;
+    setColor(colour);
+    chirp([{ f: SIMON_TONE[colour] || 700, d: .18, type: 'triangle' }], 0.12);
+    if (g.seq[g.input] === colour){
+      g.input++;
+      if (g.input >= g.seq.length){
+        g.stage = 'show';
+        setMood('happy', 1.2);
+        chirp(VOICE.happy);
+        nod();
+        after(1.4, () => { setColor('teal'); simonNextRound(); });
+      }
+    } else {
+      const reached = g.seq.length;
+      clearTimers();
+      setColor('red');
+      setMood('sad', 1.8);
+      chirp(VOICE.lose);
+      shake();
+      showScore('MISSED &mdash; REACHED ROUND <b>' + reached + '</b>'); S.note='they got to round ' + reached + ' of the colour memory game before slipping up';
+      after(2.2, () => { setColor('teal'); endGame(); });
+    }
+  }
+
+  // ---- routing speech into whichever game is running ----
+  const NUMWORDS = { zero:0, one:1, two:2, three:3, four:4, five:5,
+                     six:6, seven:7, eight:8, nine:9, ten:10 };
+  function parseNum(text){
+    const m = text.match(/\b(\d{1,3})\b/);
+    if (m) return parseInt(m[1], 10);
+    for (const w in NUMWORDS){ if (new RegExp('\\b' + w + '\\b').test(text)) return NUMWORDS[w]; }
+    return null;
+  }
+  function colourIn(text){
+    for (const [name, re] of COLOUR_WORDS){ if (re.test(text)) return name; }
+    return null;
+  }
+
+  function gameSpeech(text){
+    const g = S.game;
+    if (/\b(stop|quit|end|cancel|enough|nevermind|never mind|forget it|im done|i'm done)\b/.test(text)){
+      chirp(VOICE.ack); endGame(); return true;
+    }
+    if (g.name === 'rps'){
+      const mv = /\brocks?\b/.test(text) ? 'rock'
+               : /\bpapers?\b/.test(text) ? 'paper'
+               : /\bscissors?\b/.test(text) ? 'scissors' : null;
+      if (mv){ playRPS(mv); return true; }
+      return false;
+    }
+    if (g.name === 'stare'){
+      if (/\b(i blinked|you win|i lose|i give up|you got me|fine|i blink)\b/.test(text)){ stareWin(); return true; }
+      return false;
+    }
+    if (g.name === 'guess'){
+      const n = parseNum(text);
+      if (n != null){ doGuess(n); return true; }
+      return false;
+    }
+    if (g.name === 'simon'){
+      const c = colourIn(text);
+      if (c && SIMON.indexOf(c) >= 0){ simonGuess(c); return true; }
+      return false;
+    }
+    return false;
+  }
+
+  // ================================================================ colours vocabulary
+  const COLOUR_WORDS = [
+    ['pink',   /\b(pink|rose|blush)\b/],
+    ['purple', /\b(purple|violet|lavender|grape|magenta)\b/],
+    ['blue',   /\b(blue|cyan|sky|ocean|navy|azure)\b/],
+    ['green',  /\b(green|lime|emerald|mint|forest)\b/],
+    ['red',    /\b(red|crimson|scarlet|ruby|blood)\b/],
+    ['gold',   /\b(gold|yellow|orange|amber|sunshine|honey)\b/],
+    ['white',  /\b(white|silver|ghost|snow)\b/],
+    ['teal',   /\b(teal|turquoise|aqua|default|original|normal colou?r|usual colou?r|go back|change back|back to normal)\b/]
+  ];
+
+  // ================================================================ the big phrase list
+  // First match wins, so order matters: games and set phrases before loose keywords.
+  const RULES = [];
+  const rule = (re, fn) => RULES.push([re, fn]);
+
+  // -- meta / stop -------------------------------------------------
+  // Deliberately narrow: a bare "stop", not any sentence containing "stop",
+  // so "stop sulking" and "quit moping" still reach the mood rules below.
+  rule(/^(stop|quit|cancel|enough|reset|start over|never ?mind)( it| that| please)?$/, () => {
+    clearTimers(); endGame(true); setMood('neutral'); setColor('teal'); chirp(VOICE.ack);
+  });
+  rule(/\b(calm down|settle down|behave yourself|knock it off|cut it out)\b/, () => {
+    clearTimers(); endGame(true); setMood('neutral'); chirp(VOICE.ack);
+  });
+
+  // -- games -------------------------------------------------------
+  rule(/\b(rock paper scissors|rock,? paper|roshambo|play rps|rps)\b/, startRPS);
+  rule(/\b(staring contest|stare (at me|down)|dont blink|don't blink|blinking contest|staring game|first to blink)\b/, startStare);
+  rule(/\b(guess a number|guess the number|number game|think of a number|pick a number|numbers game)\b/, startGuess);
+  rule(/\b(memory game|colou?r game|simon|colou?r memory|repeat the colou?rs|pattern game)\b/, startSimon);
+  rule(/\b(play a game|lets play|let's play|wanna play|want to play|play something|entertain me)\b/, () => {
+    chirp(VOICE.ack);
+    setMood('excited', 1.0);
+    after(0.8, pick([startRPS, startStare, startGuess, startSimon]));
+  });
+  // bare moves start a round on their own
+  rule(/\b(rock|paper|scissors)\b/, text => {
+    playRPS(/\brock\b/.test(text) ? 'rock' : /\bpaper\b/.test(text) ? 'paper' : 'scissors');
+  });
+
+  // -- time --------------------------------------------------------
+  rule(/\b(what time|whats the time|what's the time|the time is it|time is it|got the time|tell me the time|clock)\b/, () => {
+    chirp(VOICE.time); showClock();
+  });
+
+  // -- eye roll (before "whatever" reaches bored) -------------------
+  rule(/\b(roll your eyes|eye ?roll|rolls? them eyes|oh please|oh come on|give me a break|as if|sure jan|yeah right|seriously|not again|here we go again|typical|ugh)\b/, eyeRoll);
+
+  // -- signature moves ---------------------------------------------
+  rule(/\b(dance|boogie|groove|bust a move|party)\b/, dance);
+  rule(/\b(spin|twirl|do a barrel roll|go in circles)\b/, spin);
+  rule(/\b(wink)\b/, () => { setMood('wink', 1.3); chirp(VOICE.ack); });
+  rule(/\b(nod|agree|say yes)\b/, () => { nod(); chirp(VOICE.ack); setMood('happy', 1.0); });
+  rule(/\b(shake your head|disagree|say no)\b/, () => { shake(); chirp(VOICE.sad); });
+  rule(/\b(blink|wink twice)\b/, () => { startBlink(S.t, 0.22); chirp(VOICE.ack); });
+  rule(/\b(brighter|brighten|turn it up|more glow|light up)\b/, () => {
+    S.glowBias = clamp(S.glowBias + 0.35, 0.4, 2.2); chirp(VOICE.up); setMood('excited', 0.9);
+  });
+  rule(/\b(dimmer|dim|darker|turn it down|less glow)\b/, () => {
+    S.glowBias = clamp(S.glowBias - 0.35, 0.4, 2.2); chirp(VOICE.down); setMood('sleepy', 0.9);
+  });
+
+  // -- gaze --------------------------------------------------------
+  rule(/\b(look|turn|face|glance)\b.*\bleft\b/,  () => { glance(-0.95, 0, 2.0); chirp(VOICE.ack); });
+  rule(/\b(look|turn|face|glance)\b.*\bright\b/, () => { glance( 0.95, 0, 2.0); chirp(VOICE.ack); });
+  rule(/\b(look|turn|face|glance)\b.*\bup\b/,    () => { glance(0, -0.9, 2.0);  chirp(VOICE.ack); });
+  rule(/\b(look|turn|face|glance)\b.*\bdown\b/,  () => { glance(0,  0.9, 2.0);  chirp(VOICE.ack); });
+  rule(/\b(look at me|look here|eyes on me|pay attention|over here|focus on me)\b/, () => {
+    glance(0, 0, 2.0); setMood('focused', 1.6); chirp(VOICE.ack);
+  });
+  rule(/\b(look around|look about|scan|check the room)\b/, () => {
+    chirp(VOICE.curious);
+    glance(-0.9, -0.3, 0.7);
+    after(0.7, () => glance(0.9, -0.2, 0.7));
+    after(1.4, () => glance(0, 0.5, 0.6));
+    after(2.0, () => glance(0, 0, 0.5));
+  });
+
+  // -- wake / sleep ------------------------------------------------
+  rule(/\b(wake up|wakey|rise and shine|good morning|get up|you awake)\b/, () => {
+    setMood('surprised', 0.9); S.baseMood = 'neutral';
+    startBlink(S.t, 0.18); chirp(VOICE.surprise); nod();
+  });
+  rule(/\b(go to sleep|sleep now|goodnight|good night|bedtime|power down|shut down|turn off|nap time)\b/, () => {
+    setMood('sleepy'); chirp(VOICE.sleepy);
+  });
+
+  // -- social ------------------------------------------------------
+  rule(/\b(whats your name|what's your name|who are you|what are you called|your name)\b/, () => {
+    setMood('proud', 2.0); chirp(VOICE.win); nod();
+  });
+  rule(/\b(hello|^hi\b|hey there|hey ender|howdy|greetings|good to see you|whats up|what's up|sup)\b/, () => {
+    setMood('happy', 1.6); chirp(VOICE.happy); nod();
+  });
+  rule(/\b(goodbye|bye bye|^bye\b|see you|see ya|later|im leaving|i'm leaving|gotta go)\b/, () => {
+    setMood('sad', 2.0); chirp(VOICE.sad); shake();
+  });
+  rule(/\b(thank you|thanks|appreciate it|youre the best|much obliged|cheers)\b/, () => {
+    setMood('happy', 1.8); chirp(VOICE.happy); nod();
+  });
+  rule(/\b(i love you|love you|adore you|do you love me|do you like me|be my friend|youre my favorite|you're my favorite)\b/, () => {
+    setMood('love', 2.6); setColor('pink'); chirp(VOICE.love); nod();
+    after(2.8, () => setColor('teal'));
+  });
+  rule(/\b(good (boy|job|robot)|well done|nice work|proud of you|you did (great|well)|impressive|clever)\b/, () => {
+    setMood('proud', 2.2); chirp(VOICE.win); nod();
+  });
+  rule(/\b(how are you|how do you feel|you okay|are you ok|hows it going|how's it going|you good)\b/, () => {
+    setMood('happy', 1.8); chirp(VOICE.happy); nod();
+  });
+  rule(/\b(are you alive|are you real|are you conscious|are you sentient|do you think|do you dream|are you a robot)\b/, () => {
+    setMood('suspicious', 2.4); chirp(VOICE.curious);
+    after(1.2, () => { startBlink(S.t, 0.35); setMood('skeptical', 1.6); });
+  });
+  rule(/\b(tell me a joke|say something funny|be funny|make me laugh|know any jokes)\b/, () => {
+    setMood('mischief', 1.2); chirp(VOICE.think);
+    after(1.2, () => { setMood('laugh', 2.2); chirp(VOICE.laugh); });
+  });
+  // match the insult word itself, so every pronoun phrasing lands
+  rule(/\b(annoying|useless|stupid|dumb|idiot|moron|rubbish|terrible|awful|the worst|shut up|be quiet|i hate you|you suck|bad robot|go away|leave me alone)\b/, () => {
+    setMood('angry', 2.4); chirp(VOICE.angry); shake();
+    after(2.5, () => eyeRoll());
+  });
+  rule(/\b(sorry|my bad|apologies|didnt mean|didn't mean|forgive me)\b/, () => {
+    setMood('happy', 1.6); chirp(VOICE.ack); nod();
+  });
+
+  // -- yes / no ----------------------------------------------------
+  // Anchored at BOTH ends: he nods at a standalone "yes", not at every
+  // sentence somebody happens to begin with "ok" or "right".
+  rule(/^(yes|yeah|yep|yup|sure|okay|ok|correct|indeed|affirmative|exactly)$/, () => {
+    nod(); chirp(VOICE.ack); setMood('happy', 1.0);
+  });
+  rule(/^(no|nope|nah|negative|wrong|incorrect|never)$/, () => {
+    shake(); chirp(VOICE.sad); setMood('suspicious', 1.2);
+  });
+
+  // -- colours -----------------------------------------------------
+  rule(/\b(pink|rose|purple|violet|lavender|grape|magenta|blue|cyan|sky|ocean|navy|azure|green|lime|emerald|mint|red|crimson|scarlet|ruby|gold|yellow|orange|amber|white|silver|teal|turquoise|aqua|default|original|change back|back to normal)\b/, text => {
+    const c = colourIn(text);
+    if (c){ setColor(c); chirp(VOICE.color); setMood('excited', 0.9); }
+    else chirp(VOICE.confused);
+  });
+  rule(/\b(rainbow|all the colou?rs|cycle colou?rs|every colou?r)\b/, () => {
+    chirp(VOICE.happy); setMood('excited', 4.0);
+    ['red','gold','green','blue','purple','pink'].forEach((c, i) => after(i * 0.45, () => {
+      setColor(c); chirp([{ f: 500 + i * 140, d: .12, type: 'triangle' }], .1);
+    }));
+    after(2.9, () => setColor('teal'));
+  });
+
+  // -- moods (generous synonyms) -----------------------------------
+  // Stems, not whole words: "\bsulk" catches sulk / sulking / sulky, where
+  // "\bsulk\b" would only ever catch the bare word. Trailing \b is kept only
+  // where the stem would otherwise swallow unrelated words.
+  const MOOD_WORDS = [
+    ['laugh',      /\b(laugh|giggl|chuckl|hilarious|so funny|that.? funny|lol\b|haha|hehe|crack up|comedy)/],
+    ['love',       /\b(cute|ador|sweet|precious|lovely|darling|best robot|heart\b)/],
+    ['happy',      /\b(happy|happier|glad|smil|cheer|joy|good mood|be nice|grin|delight|yay\b|wonderful|great\b|excellent|pleased)/],
+    ['angry',      /\b(angry|anger|mad\b|grump|furious|rage|raging|irritat|livid|fume|fuming|cross\b|hulk)/],
+    ['sad',        /\b(sad\b|sadder|upset|cry|sob\b|sobbing|depress|unhappy|miser|gloom|heartbroken|sulk|mop(e|ing|ed)\b|tragic|weep)/],
+    ['sleepy',     /\b(sleep|sleepy|tired|drows|exhaust|yawn|weary|snooz)/],
+    ['surprised',  /\b(surpris|shock|wow\b|whoa|woah|amazed|amazement|astonish|no way|omg\b|oh my|unbelievable|startl)/],
+    ['suspicious', /\b(suspicious|suspect|sus\b|doubt|shady|fishy|dont trust|don.t trust)/],
+    ['skeptical',  /\b(skeptic|sceptic|are you sure|prove it|unimpressed|not buying|likely story|really though|doubtful|sure about that)/],
+    ['excited',    /\b(excit|hype|pumped|thrill|awesome|amazing|woohoo|cant wait|can.t wait|lets go|let.s go)/],
+    ['bored',      /\b(bored|boring|bore\b|dull|meh\b|whatever|tedious|unamused|nothing to do)/],
+    ['scared',     /\b(scare|afraid|fear|fright|terrif|boo\b|spook|ghost|creep|nightmare|petrified)/],
+    ['dizzy',      /\b(dizz|woozy|lightheaded|head spin|whirl|disorient)/],
+    ['confused',   /\b(confus|huh\b|dont understand|don.t understand|makes no sense|i dont get|i don.t get|baffl|puzzl|what the)/],
+    ['cool',       /\b(cool\b|chill\b|swag|smooth|sunglasses|too cool|slick|suave)/],
+    ['dead',       /\b(dead|die\b|dying|rip\b|flatline|expired|deceased)/],
+    ['mischief',   /\b(mischie|sneak|plott|plotting|evil|naughty|scheme|devious|up to something|troublemaker)/],
+    ['proud',      /\b(proud|champion|winner|the best|nailed it|crushed it|victor|triumph)/],
+    ['sick',       /\b(sick\b|ill\b|unwell|nause|queas|gross|yuck|ew\b|disgust|barf|vomit)/],
+    ['focused',    /\b(focus|concentrat|serious|lock in|look sharp|game face|attention)/],
+    ['neutral',    /\b(neutral|normal|relax|chill out|be normal|default face|plain\b|blank)/]
+  ];
+  for (const [name, re] of MOOD_WORDS){
+    rule(re, () => { setMood(name); moodChirp(name); });
+  }
+
+  // ================================================================ speech handling
+  function normalise(raw){
+    return (raw || '').toLowerCase().replace(/[^a-z0-9'\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function handleSpeech(rawText){
+    const text = normalise(rawText);
+    if (!text){ chirp(VOICE.confused); return; }
+    if (S.game && gameSpeech(text)) return;
+    for (const [re, fn] of RULES){
+      if (re.test(text)){ fn(text); return; }
+    }
+    reactToUnknown(text);
+  }
+
+  // Heard you, but nothing matched: react like a creature rather than an error.
+  function reactToUnknown(text){
+    const words = text.split(' ').length;
+    glance(rand(-0.18, 0.18), rand(-0.12, 0.05), 1.6);
+    startBlink(S.t, 0.18);
+    if (words <= 2){
+      setMood('suspicious', 1.4); chirp(VOICE.curious);
+    } else if (words <= 7){
+      setMood(pick(['surprised', 'confused']), 1.2); chirp(VOICE.confused);
+    } else {
+      setMood('skeptical', 2.2);
+      const babble = [];
+      for (let i = 0; i < Math.min(6, Math.ceil(words / 3)); i++){
+        babble.push({ f: rand(480, 1100), to: rand(480, 1300), d: rand(.07, .13) });
+      }
+      chirp(babble, 0.11);
+      if (Math.random() < 0.4) after(1.6, eyeRoll);
+    }
+  }
+
+  // ================================================================ diagnostics
+  const LOG = [];
+  function diag(msg, bad){
+    const n = new Date();
+    const stamp = String(n.getMinutes()).padStart(2, '0') + ':' + String(n.getSeconds()).padStart(2, '0');
+    LOG.unshift((bad ? '! ' : '  ') + stamp + ' ' + msg);
+    if (LOG.length > 12) LOG.length = 12;
+    el.diag.textContent = LOG.join('\n');
+    if (bad) el.diag.classList.add('on');
+  }
+
+  // ================================================================ ambient listening
+  // Toggle it on and he keeps listening, reacting to key words as they go
+  // past -- like something in the room following the conversation. He works
+  // off interim results, so he reacts while you are still talking.
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, micReady = true, micChecked = false;
+  let recRunning = false, starting = false, failStreak = 0;
+  let streamIndex = -1;
+  const speechTurn = new window.EnderStream.TurnBuffer();
+  let turnTimer = null, speechActive = false;
+  function scheduleTurn(){
+    clearTimeout(turnTimer);
+    turnTimer = setTimeout(() => {
+      if (speechActive || speechTurn.interim){ scheduleTurn(); return; }
+      if (!S.listenMode || window.ENDER_VOICE?.paused){ speechTurn.clear(); return; }
+      const text=speechTurn.flush();
+      if(text) window.dispatchEvent(new CustomEvent('ender-speech',{detail:text}));
+    },850);
+  }
+  const firedHere = new Set();   // rules already triggered by the current sentence
+  let lastFireAt = -99, lastRule = -1, lastRuleAt = -99, lastNudge = -99;
+  let gotTextSince = true, emptyRuns = 0;
+
+  const REACT_GAP = 1.5;   // seconds between any two reactions
+  const SAME_GAP  = 6.0;   // seconds before the same trigger may repeat
+
+  const ERRS = {
+    'no-speech':              'Nothing was heard. Click Listen, then speak.',
+    'audio-capture':          'No microphone could be opened. Check your microphone in system settings.',
+    'not-allowed':            'The browser refused microphone permission.',
+    'service-not-allowed':    'The browser refused to use its speech service.',
+    'network':                'Browser transcription service unreachable. Check your internet connection or use typed input.',
+    'aborted':                'Recognition was aborted.',
+    'language-not-supported': 'This browser will not transcribe en-US.',
+    'bad-grammar':            'Grammar error.'
+  };
+
+  function notice(msg){
+    el.notice.textContent = msg;
+    el.notice.classList.add('on');
+    clearTimeout(notice._t);
+    notice._t = setTimeout(() => el.notice.classList.remove('on'), 11000);
+  }
+
+  function micCheck(){
+    if (micChecked) return;
+    micChecked = true;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      diag('getUserMedia unavailable', true);
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+      const track = stream.getAudioTracks()[0];
+      diag('mic OK: ' + ((track && track.label) || 'unnamed device'));
+      stream.getTracks().forEach(t => t.stop());
+    }).catch(err => {
+      diag('mic FAILED: ' + err.name, true);
+      notice('Could not open the microphone (' + err.name + ').');
+    });
+  }
+
+  // React to a newly-heard scrap of speech, but stay well short of twitching
+  // at every word: one reaction per REACT_GAP, and no instant repeats.
+  function considerFragment(fragment){
+    if (!fragment) return;
+    S.hearUntil = S.t + 1.6;
+    if (S.game && gameSpeech(fragment)){ lastFireAt = S.t; return; }
+    let matched = false;
+    for (let i = 0; i < RULES.length; i++){
+      if (!RULES[i][0].test(fragment)) continue;
+      matched = true;
+      if (firedHere.has(i)) continue;                             // already acted on this sentence
+      if (S.t - lastFireAt < REACT_GAP) return;                   // still busy reacting
+      if (i === lastRule && S.t - lastRuleAt < SAME_GAP) return;  // just did that one
+      firedHere.add(i);
+      lastFireAt = S.t; lastRule = i; lastRuleAt = S.t;
+      diag('> ' + fragment.slice(-32));
+      RULES[i][1](fragment);
+      return;
+    }
+    // Nothing he knows: every so often show he is still following along.
+    if (!matched && S.t - lastNudge > 4.5 && S.t - lastFireAt > REACT_GAP && Math.random() < 0.55){
+      lastNudge = S.t;
+      if (Math.random() < 0.45) nod();
+      else glance(rand(-0.3, 0.3), rand(-0.2, 0.15), 1.2);
+      startBlink(S.t, 0.18);
+    }
+  }
+
+  // Interim transcripts both grow and get rewritten, and a word can arrive
+  // split across two updates ("turn pur" -> "turn purple"), so scanning only
+  // the new tail would miss it. Re-scan a rolling window of the live
+  // transcript instead, and remember which rules already fired for THIS
+  // sentence so a lingering word cannot set him off twice.
+  function feedStream(index, text, isFinal){
+    if (index !== streamIndex){ streamIndex = index; firedHere.clear(); }
+    const t = normalise(text);
+    if (!t) return;
+    if (window.ENDER_VOICE && window.ENDER_VOICE.paused) return;
+    considerFragment(t.length > 140 ? t.slice(-140) : t);
+    speechTurn.add(index, text, isFinal);
+    window.dispatchEvent(new CustomEvent('ender-caption',{detail:speechTurn.preview()}));
+    scheduleTurn();
+    if (isFinal){ streamIndex = -1; firedHere.clear(); }
+  }
+
+  if (!SR){
+    micReady = false;
+    el.mic.classList.add('off');
+    el.mic.querySelector('.lbl').textContent = 'NO SPEECH SUPPORT';
+    diag('SpeechRecognition missing from this browser', true);
+  } else {
+    diag('SpeechRecognition available');
+    rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.lang = 'en-US';
+
+    rec.onstart       = () => { starting = false; recRunning = true; speechTurn.newSession(); diag('listening'); updateMicLabel(); window.dispatchEvent(new CustomEvent('ender-debug',{detail:{event:'microphone-start'}})); };
+    rec.onaudiostart  = () => diag('audio capture started');
+    rec.onsoundstart  = () => { S.hearUntil = S.t + 1.2; };
+    rec.onspeechstart = () => { speechActive = true; clearTimeout(turnTimer); gotTextSince = false; S.hearUntil = S.t + 2.0; diag('speech detected'); };
+    rec.onspeechend   = () => {
+      speechActive = false; if(speechTurn.parts.length) scheduleTurn();
+      if (!gotTextSince){
+        emptyRuns++;
+        if (emptyRuns === 3){
+          notice('Your microphone is working and your speech is being detected, but the transcription service is returning no words. Check your browser speech service and internet connection, or use typed input.');
+        }
+      }
+    };
+
+    rec.onresult = e => {
+      if(!S.listenMode || window.ENDER_VOICE?.paused) return;
+      failStreak = 0;
+      gotTextSince = true;
+      for (let i = e.resultIndex; i < e.results.length; i++){
+        const r = e.results[i];
+        const txt = r[0].transcript;
+        if (r.isFinal) diag('final: "' + txt.trim() + '"');
+        feedStream(i, txt, r.isFinal);
+      }
+    };
+
+    rec.onerror = e => {
+      window.dispatchEvent(new CustomEvent('ender-debug',{detail:{event:'microphone-error',code:e.error}}));
+      // In ambient mode these two are routine -- silence just means silence.
+      if (e.error === 'no-speech' || e.error === 'aborted'){ diag('(' + e.error + ')'); return; }
+      diag('ERROR: ' + e.error, true);
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
+        micReady = false;
+        setListen(false);
+        el.mic.classList.add('off');
+        el.mic.querySelector('.lbl').textContent = 'MIC BLOCKED';
+        notice(ERRS[e.error]);
+        return;
+      }
+      failStreak++;
+      if (failStreak >= 5){                       // stop rather than loop forever
+        notice(ERRS[e.error] || ('Speech error: ' + e.error));
+        setListen(false);
+      }
+    };
+
+    // Recognisers stop themselves after a pause; in ambient mode we just
+    // start another one and keep going.
+    rec.onend = () => {
+      starting = false;
+      recRunning = false;
+      speechActive = false;
+      speechTurn.newSession();
+      if(speechTurn.parts.length) scheduleTurn();
+      updateMicLabel();
+      if (S.listenMode){ setTimeout(tryStart, 250); }
+      else { diag('stopped listening'); }
+    };
+  }
+
+  function tryStart(){
+    if (!S.listenMode || !rec || !micReady || recRunning || starting || window.ENDER_VOICE?.paused) return;
+    starting = true;
+    try { rec.start(); }
+    catch(err){ starting = false; setTimeout(tryStart, 600); }
+  }
+
+  function setListen(on){
+    if (on === S.listenMode) return;
+    S.listenMode = on;
+    const lbl = el.mic.querySelector('.lbl');
+    if (on){
+      micCheck();
+      failStreak = 0; emptyRuns = 0;
+      el.mic.classList.add('live');
+      lbl.textContent = 'LISTENING — PRESS AGAIN TO STOP';
+      chirp(VOICE.listen, 0.08);
+      setMood('focused', 1.2);
+      diag('-- listening ON --');
+      tryStart();
+    } else {
+      clearTimeout(turnTimer); speechActive = false; speechTurn.clear();
+      el.mic.classList.remove('live');
+      lbl.textContent = 'PRESS SPACE TO LISTEN';
+      chirp(VOICE.down, 0.07);
+      setMood('neutral', 0.8);
+      diag('-- listening OFF --');
+      try { if (rec) rec.stop(); } catch(err){}
+    }
+  }
+  function toggleListen(){ setListen(!S.listenMode); }
+
+  el.mic.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    audio(); hideHint(); toggleListen();
+  });
+  el.mic.addEventListener('click',e=>{ if(e.detail===0){ audio(); toggleListen(); } });
+
+  // ================================================================ input
+  function look(clientX, clientY){
+    const hw = innerWidth / 2, hh = innerHeight / 2;
+    const nx = clamp((clientX - hw) / hw, -1, 1);
+    const ny = clamp((clientY - hh) / hh, -1, 1);
+    S.tx = Math.sign(nx) * Math.pow(Math.abs(nx), 0.85);
+    S.ty = Math.sign(ny) * Math.pow(Math.abs(ny), 0.85);
+    S.lastPointer = S.t;
+    S.idleUntil = 0;
+    S.holdGazeUntil = 0;
+  }
+
+  addEventListener('pointermove', e => {
+    if (!S.anim) look(e.clientX, e.clientY);
+  }, { passive: true });
+
+  addEventListener('pointerdown', e => {
+    if (e.target.closest('.voice-ui, #connectToggle')) return;
+    if (S.clockPhase) return;
+    audio();
+    // during a staring contest, any poke counts as you blinking
+    if (S.game && S.game.name === 'stare'){ stareWin(); return; }
+    look(e.clientX, e.clientY);
+    S.startle = 1;
+    startBlink(S.t, 0.16);
+
+    S.clicks.push(S.t);
+    S.clicks = S.clicks.filter(t => S.t - t < 1.6);
+    if (S.clicks.length >= 3 && S.baseMood !== 'angry'){
+      setMood('angry', 1.8);
+      chirp(VOICE.angry);
+      S.clicks.length = 0;
+      after(2.0, eyeRoll);
+    }
+    hideHint();
+  }, { passive: true });
+
+  addEventListener('keydown', e => {
+    if (e.target.closest('input, select, textarea, button')) return;
+    const k = e.key.toLowerCase();
+    if (k === ' '){
+      e.preventDefault();
+      if (e.repeat) return;
+      hideHint();
+      audio();
+      if (S.game && S.game.name === 'stare'){ stareWin(); return; }
+      toggleListen();
+      return;
+    }
+    if (KEYMAP[k]){
+      setMood(KEYMAP[k]); moodChirp(KEYMAP[k]); hideHint();
+    } else if (k === '0'){
+      eyeRoll(); hideHint();
+    } else if (k === 'b'){
+      startBlink(S.t, 0.2); hideHint();
+    } else if (k === 'd'){
+      el.diag.classList.toggle('on');
+    } else if (k === 'f'){
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+    } else if (k === 'h'){
+      el.hint.classList.toggle('gone');
+    }
+  });
+
+  // No keyup handler and no stop-on-blur: listening is a mode now, so it
+  // survives releasing the key and clicking away to something else.
+  addEventListener('keyup', e => { if (!e.target.closest('input, select, textarea, button') && e.key === ' ') e.preventDefault(); });
+
+  let hintTimer = setTimeout(hideHint, 11000);
+  function hideHint(){ clearTimeout(hintTimer); el.hint.classList.add('gone'); }
+
+  // ================================================================ loop
+  let last = performance.now() / 1000;
+  let nextSaccade = 1.2;
+
+  function frame(nowMs){
+    const now = nowMs / 1000;
+    const dt = clamp(now - last, 0, 1/30);
+    last = now;
+    S.t += dt;
+    const t = S.t;
+
+    // ---- scheduled steps (countdowns, game sequences)
+    // Collect what is due BEFORE running any of it: a callback may call
+    // clearTimers() (games do), which would pull the array out from under us.
+    if (timers.length){
+      const due = [];
+      for (let i = timers.length - 1; i >= 0; i--){
+        if (t >= timers[i].at){ due.push(timers[i].fn); timers.splice(i, 1); }
+      }
+      for (let i = due.length - 1; i >= 0; i--) due[i]();
+    }
+
+    // ---- mood: temporary moods decay back to the base mood
+    if (S.moodUntil && t > S.moodUntil){ S.mood = S.baseMood; S.moodUntil = 0; }
+    const target = MOODS[S.mood];
+    const k = 1 - Math.exp(-11 * dt);
+    for (const key in target){
+      S.cur[key] = (typeof target[key] === 'number') ? lerp(S.cur[key], target[key], k) : target[key];
+    }
+
+    // ---- colour crossfade
+    const ck = 1 - Math.exp(-6 * dt);
+    let changed = false;
+    for (let i = 0; i < 3; i++){
+      const v = lerp(S.col[i], S.colTarget[i], ck);
+      if (Math.abs(v - S.col[i]) > 0.01) changed = true;
+      S.col[i] = v;
+    }
+    if (changed){
+      const rgb = S.col.map(v => Math.round(v)).join(',');
+      document.documentElement.style.setProperty('--eye-rgb', rgb);
+      document.documentElement.style.setProperty('--eye', 'rgb(' + rgb + ')');
+    }
+
+    // ---- clock sequence
+    if (S.clockPhase === 1 && t > S.clockAt){
+      S.clockPhase = 2;
+      S.clockAt = t + 6.5;
+      paintClock();
+      el.clock.classList.add('on');
+      el.stage.classList.add('hidden');
+    } else if (S.clockPhase === 2){
+      paintClock();
+      if (t > S.clockAt){
+        S.clockPhase = 0;
+        el.clock.classList.remove('on');
+        el.stage.classList.remove('hidden');
+        setMood('neutral', 0.01);
+        startBlink(t + 0.25, 0.2);
+      }
+    }
+
+    // ---- staring contest: tremble, then he cracks
+    if (S.game && S.game.name === 'stare'){
+      const left = S.game.until - t;
+      S.tremble = clamp(1 - left / 6, 0, 1) * 0.5;
+      if (left <= 0) stareLose();
+    } else {
+      S.tremble *= (1 - 4 * dt);
+    }
+
+    // ---- listening: a low hum of attention while the mode is on, rising
+    // while someone is actually speaking
+    S.hearing = t < S.hearUntil;
+    const wantAttn = S.hearing ? 1 : (S.listenMode ? 0.28 : 0);
+    S.listenAmt = lerp(S.listenAmt, wantAttn, 1 - Math.exp(-6 * dt));
+
+    // absorbed: while a voice is going he settles and stops wandering off
+    if (S.hearing && !S.anim && t > S.holdGazeUntil && t - S.lastPointer > 1.2){
+      S.tx *= (1 - 2.2 * dt);
+      S.ty *= (1 - 2.2 * dt);
+      S.nextIdle = t + 1.5;
+    }
+
+    // ---- commanded gaze ("look left")
+    if (t < S.holdGazeUntil){
+      S.tx = S.holdX; S.ty = S.holdY;
+      S.lastPointer = t;
+    }
+
+    // ---- idle: no pointer for a while, so glance around on its own
+    if (!S.hearing && !S.anim && t - S.lastPointer > 3.5){
+      if (t > S.nextIdle){
+        S.nextIdle = t + rand(2.6, 6.5);
+        S.idleUntil = t + rand(0.9, 2.4);
+        const wide = Math.random() < 0.35;
+        S.idleX = rand(-1, 1) * (wide ? 0.85 : 0.35);
+        S.idleY = rand(-1, 1) * (wide ? 0.55 : 0.25);
+      }
+      if (t < S.idleUntil){ S.tx = S.idleX; S.ty = S.idleY; }
+      else { S.tx *= (1 - 2.0 * dt); S.ty *= (1 - 2.0 * dt); }
+    } else if (!S.hearing && t >= S.holdGazeUntil){
+      S.nextIdle = t + rand(2.0, 4.0);
+    }
+
+    // ---- your face: noticed arriving and leaving
+    if (S.facePresent !== S.sawFace){
+      if (S.facePresent){
+        const away = S.faceGoneAt ? t - S.faceGoneAt : 0;
+        if (away > 10){                                  // a real absence, not a lost frame
+          setMood('surprised', 1.1); chirp(VOICE.surprise); startBlink(t, 0.18);
+          S.note = 'someone just came back after being away for ' + Math.round(away) + ' seconds';
+          after(1.3, () => setMood('happy', 1.6));
+        }
+      } else {
+        S.faceGoneAt = t;
+      }
+      S.sawFace = S.facePresent;
+    }
+    // left alone long enough, he loses interest
+    if (!S.facePresent && S.faceGoneAt && !S.game && t - S.faceGoneAt > 30 && S.baseMood !== 'bored'){
+      setMood('bored'); S.note = 'you are alone and have been for a while';
+    }
+
+    // ---- look at the person, not the cursor. The mouse still wins while it
+    // is actually moving, because that is deliberate; the face takes over
+    // once it has been still for a moment.
+    const faceLive = S.facePresent && t < S.faceFresh;
+    const staring  = S.game && S.game.name === 'stare';
+    if (faceLive && !S.anim && t >= S.holdGazeUntil && (staring || t - S.lastPointer > 1.2)){
+      S.tx = S.faceX; S.ty = S.faceY;
+      S.nextIdle = t + 2;                                // no wandering off mid-conversation
+    }
+
+    // ---- scripted gaze moves (override everything above)
+    if (S.anim){
+      const p = (t - S.anim.start) / S.anim.dur;
+      if (p >= 1){
+        S.anim = null;
+      } else {
+        const a = S.anim.type;
+        if (a === 'roll'){
+          const th = -Math.PI / 2 + p * Math.PI * 2;
+          S.tx = Math.cos(th) * 0.92;
+          S.ty = Math.sin(th) * 0.80;
+        } else if (a === 'nod'){
+          S.tx = 0; S.ty = Math.sin(p * Math.PI * 4) * 0.70;
+        } else if (a === 'shake'){
+          S.ty = 0; S.tx = Math.sin(p * Math.PI * 4) * 0.85;
+        } else if (a === 'wiggle'){
+          S.tx = Math.sin(p * Math.PI * 10) * 0.75;
+          S.ty = Math.sin(p * Math.PI * 20) * 0.28;
+        }
+        S.lastPointer = t;
+      }
+    }
+
+    // ---- micro-saccades
+    if (t > nextSaccade){
+      nextSaccade = t + rand(0.8, 3.0);
+      S.sacX += rand(-1, 1) * 0.055;
+      S.sacY += rand(-1, 1) * 0.035;
+    }
+    S.sacX *= (1 - 3.2 * dt);
+    S.sacY *= (1 - 3.2 * dt);
+
+    // ---- gaze spring (slightly underdamped, so it overshoots like a real saccade)
+    const stiff = 190, damp = 2 * Math.sqrt(stiff) * 0.78;
+    const gxT = S.tx + S.sacX;
+    const gyT = S.ty + S.sacY + S.cur.gy;
+    S.vx += (-stiff * (S.gx - gxT) - damp * S.vx) * dt;
+    S.vy += (-stiff * (S.gy - gyT) - damp * S.vy) * dt;
+    S.gx += S.vx * dt;
+    S.gy += S.vy * dt;
+
+    // ---- blinking
+    if (!S.noBlink && S.blinkStart < 0 && t > S.nextBlink){
+      startBlink(t, rand(0.18, 0.24));
+      S.doubleUp = Math.random() < 0.12;
+      scheduleBlink(t);
+    }
+    if (S.noBlink) S.nextBlink = t + 3;
+    if (S.blinkStart >= 0){
+      const p = (t - S.blinkStart) / S.blinkDur;
+      if (p >= 1){
+        S.blink = 0;
+        S.blinkStart = -1;
+        if (S.doubleUp){ S.doubleUp = false; startBlink(t + 0.07, 0.17); }
+      } else if (p >= 0){
+        S.blink = p < 0.42 ? ease(p / 0.42) : 1 - ease((p - 0.42) / 0.58);
+      }
+    }
+
+    S.startle *= (1 - 4.5 * dt);
+
+    // ---- breathing + bounce
+    const breath = Math.sin(t * 0.85) * 0.016;
+    const bouncy = (S.mood === 'excited' || S.mood === 'laugh') ? 1 : 0;
+    const bounce = Math.sin(t * 10.5) * 3.2 * bouncy;
+    const attn = S.listenAmt;
+    const rgbStr = S.col.map(v => Math.round(v)).join(',');
+    const P = S.cur;
+
+    // ---- paint
+    const gx = clamp(S.gx, -1.15, 1.15), gy = clamp(S.gy, -1.15, 1.15);
+    for (let i = 0; i < 2; i++){
+      const side = SIDE[i];
+      const R = i === 1;   // right eye reads the R-suffixed values
+
+      // parallax: the eye on the side we look toward travels further,
+      // the far one compresses -- reads as a head turn, not a slide.
+      const travel  = 1 + 0.18 * side * gx;
+      const squashX = 1 - 0.10 * Math.max(0, -side * gx);
+      const trX = S.tremble > 0.01 ? (Math.random() - 0.5) * S.tremble * 6 : 0;
+      const trY = S.tremble > 0.01 ? (Math.random() - 0.5) * S.tremble * 6 : 0;
+
+      el.slot[i].style.transform =
+        'translate(' + (gx * 30 * travel + trX).toFixed(2) + '%, ' + (gy * 20 + trY).toFixed(2) + '%)';
+
+      const baseSy = R ? P.syR : P.sy;
+      const baseSx = R ? P.sxR : P.sx;
+      const sy = baseSy * (1 - S.blink * 0.965) * (1 + breath + S.startle * 0.16 + attn * 0.07);
+      const sx = baseSx * squashX * (1 + S.startle * 0.10 - breath * 0.4 + attn * 0.04);
+      const lift = P.lift + bounce;
+
+      const b = el.body[i];
+      b.style.transformOrigin = P.origin;
+      b.style.transform =
+        'translateY(' + lift.toFixed(2) + '%) ' +
+        'rotate(' + ((R ? P.rotR : P.rot) * side).toFixed(2) + 'deg) ' +
+        'scale(' + sx.toFixed(4) + ', ' + Math.max(sy, 0.001).toFixed(4) + ') ' +
+        'skewX(' + (P.skew * side).toFixed(2) + 'deg)';
+      b.style.borderRadius = (R ? P.rR : P.r).toFixed(1) + '%';
+
+      const glow = P.glow * S.glowBias * (1 + S.startle * 0.5 + attn * 0.3);
+      b.style.boxShadow =
+        '0 0 2vmin rgba(' + rgbStr + ',' + (0.55 * glow).toFixed(3) + '),' +
+        '0 0 7vmin rgba(' + rgbStr + ',' + (0.30 * glow).toFixed(3) + '),' +
+        '0 0 16vmin rgba(' + rgbStr + ',' + (0.12 * glow).toFixed(3) + ')';
+
+      // eyelid: -100% fully open, -28.57% fully closed (lid box is 140% tall)
+      const lidY = clamp((R ? P.lidR : P.lid) * (1 - S.startle) * (1 - attn * 0.5), 0, 1);
+      el.lid[i].style.transform =
+        'translateY(' + (-100 + lidY * 71.43).toFixed(2) + '%) ' +
+        'rotate(' + ((R ? P.tiltR : P.tilt) * side).toFixed(2) + 'deg)';
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  // test hooks: say() is a single finished utterance, hear() feeds the
+  // ambient stream exactly as the recogniser does (index, text, isFinal)
+  window.say = handleSpeech;
+  window.hear = (text, isFinal, index) => feedStream(index == null ? 0 : index, text, !!isFinal);
+  window.ENDER = S;
+  function updateMicLabel(){
+    const label=el.mic.querySelector('.lbl');
+    if(!micReady) return;
+    label.textContent=!S.listenMode?'PRESS SPACE TO LISTEN':window.ENDER_VOICE?.paused?'LISTENING PAUSED FOR REPLY':recRunning?'LISTENING — PRESS AGAIN TO STOP':'STARTING MICROPHONE…';
+  }
+  // ---- the model driving the face ----------------------------------
+  // voice.js pulls [tags] out of the reply and calls this. While a tag is
+  // in effect the generic thinking/speaking faces stand aside, so the
+  // expression the model actually asked for is the one you see.
+  let aiFaceUntil = 0;
+  const AI_ACTIONS = {
+    eyeroll: () => { eyeRoll(); return 2.2; },
+    wink:    () => { setMood('wink', 1.6); return 1.6; },
+    nod:     () => { nod(); return 0; },
+    shake:   () => { shake(); return 0; },
+    blink:   () => { startBlink(S.t, 0.22); return 0; },
+    dance:   () => { dance(); return 3.2; },
+    spin:    () => { spin(); return 2.6; },
+    laugh:   () => { setMood('laugh', 2.6); chirp(VOICE.laugh, .09); return 2.6; }
+  };
+  const AI_LOOKS = {
+    'look left': [-0.95, 0], 'look right': [0.95, 0],
+    'look up': [0, -0.9],    'look down': [0, 0.9],
+    'look at me': [0, 0],    'look away': [0.8, -0.4]
+  };
+  // Hands, not just faces: the model can actually start things.
+  const AI_DOES = {
+    'play stare':  startStare,
+    'play rps':    startRPS,
+    'play guess':  startGuess,
+    'play memory': startSimon,
+    'show clock':  showClock,
+    'stop game':   () => endGame()
+  };
+
+  window.enderExpress = raw => {
+    const name = String(raw || '').trim().toLowerCase();
+    if (!name) return false;
+    // A typed command already fires the reflex, and the model often asks for
+    // the same thing a second later. Don't restart a game that is running.
+    if (AI_DOES[name]){
+      if (name.indexOf('play ') === 0 && S.game) return true;
+      AI_DOES[name]();
+      return true;
+    }
+    if (AI_LOOKS[name]){ glance(AI_LOOKS[name][0], AI_LOOKS[name][1], 2.2); return true; }
+    if (AI_ACTIONS[name]){ aiFaceUntil = S.t + AI_ACTIONS[name](); return true; }
+    if (PALETTE[name]){ setColor(name); return true; }
+    if (MOODS[name] && name.indexOf('rps') !== 0){
+      setMood(name, 10);           // held, but still decays back on its own
+      aiFaceUntil = S.t + 10;
+      return true;
+    }
+    return false;                  // unknown tag: voice.js keeps the text
+  };
+
+  window.enderPhase = phase => {
+    el.stage.dataset.phase=phase;
+    const owned = S.t < aiFaceUntil;   // the model picked a face; don't stomp it
+    if(phase==='thinking'){ if(!owned) setMood('focused',30); }
+    else if(phase==='speaking'){ if(!owned) setMood('happy',30); }
+    else if(phase==='error'){ aiFaceUntil=0; setMood('confused',3); }
+    else if(phase==='idle'){ if(!owned) setMood(S.baseMood,.2); }
+    updateMicLabel();
+  };
+  window.enderPause = () => { clearTimeout(turnTimer); speechActive = false; speechTurn.clear(); updateMicLabel(); try { if (rec) rec.abort(); } catch(err){} };
+  window.enderResume = () => { updateMicLabel(); setTimeout(tryStart, 350); };
+  window.enderMood = setMood;
+  window.enderListenOff = () => setListen(false);
+
+  // ---- face tracking ----------------------------------------------------
+  // camera.js reports where your face is, already smoothed, in the same
+  // -1..1 space the mouse uses, so it feeds the existing gaze spring.
+  window.enderLookAtFace = (x, y, present) => {
+    S.facePresent = !!present;
+    if (present){ S.faceX = x; S.faceY = y; S.faceFresh = S.t + 1.0; }
+  };
+
+  // camera.js calls this the moment it sees both your eyes shut.
+  // Outside a staring contest he ignores it rather than twitching at every blink.
+  window.enderSawBlink = () => {
+    if (S.game && S.game.name === 'stare'){ stareWin(); return true; }
+    return false;
+  };
+
+  // Typed messages used to bypass all of this and go straight to the model,
+  // so "staring contest" never started a game. Run the same rules on them.
+  window.enderCommand = raw => {
+    const text = normalise(raw);
+    if (!text) return false;
+    if (S.game && gameSpeech(text)) return true;
+    for (const [re, fn] of RULES){
+      if (re.test(text)){ fn(text); return true; }
+    }
+    return false;                      // no reflex matched; the model still replies
+  };
+
+  // ---- what the model is told about itself each turn --------------------
+  // Without this it is a chatbot that happens to sit above a face. With it,
+  // it knows what it looks like, who is there, and what it is in the middle of.
+  const GAME_NAMES = { stare:'a staring contest', rps:'rock paper scissors',
+                       guess:'a number guessing game', simon:'a colour memory game' };
+  window.enderState = () => {
+    const bits = [];
+    bits.push('your face is ' + (S.mood.indexOf('rps') === 0 ? 'mid-move' : S.mood));
+    const colour = Object.keys(PALETTE).find(k => PALETTE[k].join() === S.colTarget.join());
+    if (colour && colour !== 'teal') bits.push('your eyes are ' + colour);
+    const cam = window.ENDER_CAMERA;
+    if (cam && cam.on) bits.push(cam.present ? 'you can see someone in front of you' : 'nobody is in front of you');
+    if (S.game){
+      let g = GAME_NAMES[S.game.name] || 'a game';
+      if (S.game.name === 'rps') g += ' (you ' + S.rps.w + ', them ' + S.rps.l + ', drawn ' + S.rps.d + ')';
+      if (S.game.name === 'simon') g += ' (round ' + S.game.seq.length + ')';
+      bits.push('you are playing ' + g);
+    }
+    try { bits.push('the time is ' + el.clockT.textContent.replace(/\s+/g,' ').trim() + ' Eastern'); } catch(e){}
+    if (S.note){ bits.push(S.note); S.note = ''; }      // one-shot: results, arrivals
+    return bits.join('. ') + '.';
+  };
+
+  scheduleBlink(0);
+  paintClock();
+  requestAnimationFrame(frame);
+})();
+</script>
+<script src="/camera.js"></script>
+<script src="/voice.js"></script>
+</body>
+</html>
