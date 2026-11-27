@@ -152,7 +152,7 @@
     transition: opacity .25s ease;
     overflow: hidden;
   }
-  #diag.on{ opacity: 1; }
+  #diag.on{ opacity: 1; display: block; z-index: 21; }
 
   #notice{
     position: fixed;
@@ -212,6 +212,95 @@
   #hint{display:none;}
   @media(max-width:620px){#voiceStatus{left:20px;transform:none;max-width:45vw;text-align:left;}#conversation{bottom:25vh;}#mic{bottom:16vh;}}
 
+  /* ================= JARVIS mode ================= */
+  /* One overlay, never interactive: it must not eat clicks the way #stage did. */
+  #hud{position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;transition:opacity .45s ease;
+       font-size:10px;letter-spacing:.18em;color:rgba(var(--eye-rgb),.85);text-transform:uppercase;}
+  #hud.on{opacity:1;}
+  #hud .ln{color:rgba(var(--eye-rgb),.55);}
+  #hud b{color:rgba(var(--eye-rgb),1);font-weight:600;letter-spacing:.12em;}
+  #hud .warn{color:#ff6b6b;}
+
+  /* outer frame with cut corners */
+  #hudFrame{position:absolute;inset:2.2vmin;border:1px solid rgba(var(--eye-rgb),.35);
+            clip-path:polygon(0 3%,3% 0,97% 0,100% 3%,100% 97%,97% 100%,3% 100%,0 97%);}
+  #hud .tick{position:absolute;background:rgba(var(--eye-rgb),.75);box-shadow:0 0 6px rgba(var(--eye-rgb),.8);}
+
+  /* angular side panels */
+  #hud .panel{position:absolute;width:26vmin;padding:1.1vmin 1.4vmin;
+    border:1px solid rgba(var(--eye-rgb),.45);
+    background:linear-gradient(90deg,rgba(var(--eye-rgb),.07),rgba(var(--eye-rgb),.01));
+    box-shadow:0 0 2.5vmin rgba(var(--eye-rgb),.12) inset, 0 0 1vmin rgba(var(--eye-rgb),.18);
+    line-height:2.1;}
+  #hud .panel.l{left:4.5vmin;clip-path:polygon(0 0,100% 0,100% 82%,88% 100%,0 100%);}
+  #hud .panel.r{right:4.5vmin;clip-path:polygon(0 0,100% 0,100% 100%,12% 100%,0 82%);text-align:right;}
+  #hud .panel.t{top:9vmin;} #hud .panel.b{bottom:9vmin;}
+  #hud .panel h4{font-size:9px;letter-spacing:.34em;color:rgba(var(--eye-rgb),.6);
+                 border-bottom:1px solid rgba(var(--eye-rgb),.25);padding-bottom:.5vmin;margin-bottom:.5vmin;font-weight:400;}
+  #hud .row{display:flex;justify-content:space-between;gap:1em;white-space:nowrap;}
+  #hud .panel.r .row{flex-direction:row-reverse;}
+
+  /* top and bottom capsules */
+  #hud .cap{position:absolute;left:50%;transform:translateX(-50%);width:34vmin;text-align:center;
+    border:1px solid rgba(var(--eye-rgb),.45);padding:.8vmin 1.4vmin;
+    background:rgba(var(--eye-rgb),.05);box-shadow:0 0 1.2vmin rgba(var(--eye-rgb),.2);}
+  #hud .cap.t{top:4.4vmin;clip-path:polygon(8% 0,92% 0,100% 100%,0 100%);}
+  #hud .cap.b{top:13.2vmin;width:40vmin;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%);}
+  #hud .cap .big{font-size:13px;letter-spacing:.5em;text-indent:.5em;}
+
+  /* concentric rings around the eyes */
+  #hudRings{position:absolute;left:50%;top:50%;width:78vmin;height:78vmin;
+            transform:translate(-50%,-50%);overflow:visible;}
+  #hudRings circle,#hudRings path{fill:none;stroke:rgba(var(--eye-rgb),.75);
+            filter:drop-shadow(0 0 2px rgba(var(--eye-rgb),.9));transform-origin:50px 50px;}
+  .spinA{animation:hudSpin 24s linear infinite;}
+  .spinB{animation:hudSpin 16s linear infinite reverse;}
+  .spinC{animation:hudSpin 40s linear infinite;}
+  .pulseR{animation:hudPulse 3.2s ease-in-out infinite;}
+  @keyframes hudSpin{to{transform:rotate(360deg);}}
+  @keyframes hudPulse{50%{opacity:.35;}}
+
+  /* ================= bomber mode ================= */
+  #stage.bombing{opacity:.22;transition:opacity .5s ease;}
+  #secret{position:fixed;inset:0;z-index:30;background:rgba(2,6,9,.97);}
+  #secret[hidden]{display:none;}
+  #secret .hdr,#secret .foot{position:absolute;pointer-events:none;}
+  #secret .hdr{top:3.2vh;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:.42em;text-transform:uppercase;
+    border:1px solid rgba(var(--eye-rgb),.5);padding:.5em 1.6em;background:rgba(var(--eye-rgb),.07);color:rgba(var(--eye-rgb),.9);}
+  #secret .foot{bottom:3.5vh;left:50%;transform:translateX(-50%);font-size:10px;letter-spacing:.18em;
+    text-transform:uppercase;color:rgba(var(--eye-rgb),.55);}
+  #bomber{position:fixed;inset:0;z-index:30;background:rgba(2,6,9,.97);
+          font-size:10px;letter-spacing:.18em;text-transform:uppercase;
+          color:rgba(var(--eye-rgb),.85);}
+  #bomber[hidden]{display:none;}
+  #bomberMap{position:absolute;left:14vw;top:9vh;width:72vw;height:80vh;cursor:crosshair;}
+  #bomber .bmr{position:absolute;pointer-events:none;}
+  #bomber .hdr{top:3.2vh;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:.42em;
+    border:1px solid rgba(var(--eye-rgb),.5);padding:.5em 1.6em;background:rgba(var(--eye-rgb),.07);}
+  #bomber .side{top:9vh;width:16vw;min-width:150px;line-height:2.1;letter-spacing:.12em;}
+  #bomber .side.l{left:1.5vw;} #bomber .side.r{right:1.5vw;text-align:right;}
+  #bomber .side h5{font-size:9px;letter-spacing:.3em;color:rgba(var(--eye-rgb),.5);
+    border-bottom:1px solid rgba(var(--eye-rgb),.25);padding-bottom:.4em;margin-bottom:.4em;font-weight:400;}
+  #bomber .foot{bottom:3.5vh;left:50%;transform:translateX(-50%);color:rgba(var(--eye-rgb),.55);}
+  #bomber .big{font-size:15px;letter-spacing:.2em;color:rgba(var(--eye-rgb),1);}
+  #bmrLog div{color:rgba(var(--eye-rgb),.7);font-size:9px;letter-spacing:.1em;}
+
+  #secretAuth{position:fixed;inset:0;z-index:31;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:1.2em;background:rgba(2,6,9,.93);
+    color:rgba(var(--eye-rgb),.9);font-size:11px;letter-spacing:.3em;text-transform:uppercase;}
+  #secretAuth[hidden]{display:none;}
+  #secretAuth input{width:min(420px,70vw);background:#060d11;border:1px solid rgba(var(--eye-rgb),.6);
+    color:rgba(var(--eye-rgb),1);padding:.9em 1.1em;font:inherit;letter-spacing:.5em;text-align:center;outline:none;}
+  #secretAuth input:focus{box-shadow:0 0 1.4vmin rgba(var(--eye-rgb),.5);}
+  #secretMsg{color:#ff6b6b;min-height:1.4em;}
+  #secretAuth.deny{animation:bmrDeny .4s;}
+  @keyframes bmrDeny{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+  body.bombing #composer, body.bombing #mic, body.bombing #conversation,
+  body.bombing #liveCaptions, body.bombing #connection, body.bombing #connectToggle,
+  body.bombing #debugToggle, body.bombing #debugPanel, body.bombing #voiceStatus{display:none !important;}
+
+  @media(max-width:820px){ #hud .panel{width:34vw;font-size:8px;} #hudRings{width:96vmin;height:96vmin;} }
+
   #debugToggle{position:fixed;left:20px;bottom:20px;z-index:12;background:#101e22;color:#91bfb8;border:1px solid #31565b;border-radius:10px;padding:9px;font:inherit;font-size:11px;cursor:pointer;}
   #debugPanel{position:fixed;left:20px;top:65px;width:min(430px,calc(100vw - 40px));max-height:75vh;overflow:auto;z-index:20;padding:20px;background:#0a1317;border:1px solid #31565b;border-radius:16px;color:#a4cfca;font-size:12px;touch-action:auto;}
   #debugPanel[hidden]{display:none;}#debugPanel pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0;font-size:11px;line-height:1.6;}#debugPanel p{margin:10px 0;color:#779e98;}
@@ -258,6 +347,78 @@
 <div id="liveCaptions" aria-live="polite"><div id="heardCaption"></div><div id="spokenCaption"></div></div>
 <div id="conversation" role="log" aria-label="Conversation" aria-live="polite"></div>
 <form id="composer" class="voice-ui"><input id="messageInput" aria-label="Message Ender" placeholder="Or type a message…" maxlength="4000"><button id="send" type="submit">Send</button><button id="stopVoice" type="button">Stop</button></form>
+<div id="secretAuth" hidden>
+  <div>&#9888; restricted subsystem &middot; authorization required</div>
+  <input id="secretPass" type="password" autocomplete="off" spellcheck="false" placeholder="PASSPHRASE" maxlength="40">
+  <div id="secretMsg"></div>
+  <div style="opacity:.45">enter to confirm &middot; esc to abort</div>
+</div>
+
+<div id="secret" hidden>
+  <canvas id="secretCanvas" style="position:absolute;inset:0;width:100%;height:100%;cursor:crosshair"></canvas>
+  <div class="bmr hdr" id="secretTitle"></div>
+  <div class="bmr foot" id="secretFoot"></div>
+</div>
+
+<div id="bomber" hidden>
+  <canvas id="bomberMap"></canvas>
+  <div class="bmr hdr">Targeting Computer On</div>
+  <div class="bmr side l">
+    <h5>Designation</h5>
+    <div class="big" id="bmrCoords">&mdash;</div>
+    <div id="bmrStatus">awaiting designation</div>
+    <h5 style="margin-top:2em">Ordnance</h5>
+    <div>Released <span class="big" id="bmrCount">000</span></div>
+    <div>Bay &mdash; loaded</div>
+    <div>Guidance &mdash; inertial</div>
+  </div>
+  <div class="bmr side r">
+    <h5>Strike Log</h5>
+    <div id="bmrLog"></div>
+  </div>
+  <div class="bmr foot">click the map to designate &middot; esc to disengage</div>
+</div>
+
+<div id="hud" aria-hidden="true">
+  <div id="hudFrame"></div>
+  <svg id="hudRings" viewBox="0 0 100 100">
+    <circle class="spinC" cx="50" cy="50" r="47" stroke-width=".25" stroke-dasharray="0.4 3.2"/>
+    <circle class="spinA" cx="50" cy="50" r="43" stroke-width=".5"  stroke-dasharray="22 8 4 8"/>
+    <circle          cx="50" cy="50" r="40" stroke-width=".15" stroke-dasharray="1 2" opacity=".6"/>
+    <circle class="spinB" cx="50" cy="50" r="36" stroke-width="1.1" stroke-dasharray="14 26" opacity=".85"/>
+    <circle class="spinA pulseR" cx="50" cy="50" r="33" stroke-width=".3" stroke-dasharray="2 5"/>
+    <path class="spinB" d="M50 17 A33 33 0 0 1 77 32" stroke-width="1.8" opacity=".9"/>
+    <path class="spinB" d="M50 83 A33 33 0 0 1 23 68" stroke-width="1.8" opacity=".9"/>
+    <circle class="spinC" cx="50" cy="50" r="49" stroke-width=".6" stroke-dasharray=".5 11"/>
+  </svg>
+  <div class="cap t"><div class="big">ENDER</div><div class="ln" id="hudTitle">local companion · core online</div></div>
+  <div class="cap b"><div id="hudAlert">ALL SYSTEMS NOMINAL</div></div>
+  <div class="panel l t"><h4>System</h4>
+    <div class="row"><span class="ln">Model</span><b id="hudModel">—</b></div>
+    <div class="row"><span class="ln">Bridge</span><b id="hudBridge">—</b></div>
+    <div class="row"><span class="ln">Voice</span><b id="hudVoice">—</b></div>
+    <div class="row"><span class="ln">Render</span><b id="hudFps">—</b></div>
+  </div>
+  <div class="panel l b"><h4>Sensors</h4>
+    <div class="row"><span class="ln">Mic</span><b id="hudMic">—</b></div>
+    <div class="row"><span class="ln">Optic</span><b id="hudOptic">—</b></div>
+    <div class="row"><span class="ln">Subject</span><b id="hudSubject">—</b></div>
+    <div class="row"><span class="ln">Blink</span><b id="hudBlink">—</b></div>
+  </div>
+  <div class="panel r t"><h4>Affect</h4>
+    <div class="row"><span class="ln">State</span><b id="hudMood">—</b></div>
+    <div class="row"><span class="ln">Chroma</span><b id="hudChroma">—</b></div>
+    <div class="row"><span class="ln">Phase</span><b id="hudPhase">—</b></div>
+    <div class="row"><span class="ln">Gaze</span><b id="hudGaze">—</b></div>
+  </div>
+  <div class="panel r b"><h4>Telemetry</h4>
+    <div class="row"><span class="ln">First word</span><b id="hudFirst">—</b></div>
+    <div class="row"><span class="ln">Generate</span><b id="hudGen">—</b></div>
+    <div class="row"><span class="ln">Synthesis</span><b id="hudSynth">—</b></div>
+    <div class="row"><span class="ln">Activity</span><b id="hudAct">—</b></div>
+  </div>
+</div>
+
 <div id="stage">
   <div class="slot l" id="slotL"><div class="body" id="bodyL"><div class="lid" id="lidL"></div></div></div>
   <div class="slot r" id="slotR"><div class="body" id="bodyR"><div class="lid" id="lidR"></div></div></div>
@@ -273,7 +434,7 @@
 <button id="mic" type="button"><span class="dot"></span><span class="lbl">PRESS SPACE TO LISTEN</span></button>
 
 <div id="hint">
-  <b>ENDER</b> &nbsp;&middot;&nbsp; move to look &nbsp;&middot;&nbsp; click to poke &nbsp;&middot;&nbsp; <b>space</b> to start&nbsp;/&nbsp;stop listening &nbsp;&middot;&nbsp; <b>b</b> blink &nbsp;&middot;&nbsp; <b>d</b> diagnostics &nbsp;&middot;&nbsp; <b>f</b> fullscreen &nbsp;&middot;&nbsp; <b>h</b> hide<br>
+  <b>ENDER</b> &nbsp;&middot;&nbsp; move to look &nbsp;&middot;&nbsp; click to poke &nbsp;&middot;&nbsp; <b>space</b> to start&nbsp;/&nbsp;stop listening &nbsp;&middot;&nbsp; <b>b</b> blink &nbsp;&middot;&nbsp; <b>j</b> jarvis &nbsp;&middot;&nbsp; <b>d</b> diagnostics &nbsp;&middot;&nbsp; <b>f</b> fullscreen &nbsp;&middot;&nbsp; <b>h</b> hide<br>
   try: &ldquo;roll your eyes&rdquo; &nbsp;&middot;&nbsp; &ldquo;rock paper scissors&rdquo; &nbsp;&middot;&nbsp; &ldquo;staring contest&rdquo; &nbsp;&middot;&nbsp; &ldquo;guess a number&rdquo; &nbsp;&middot;&nbsp; &ldquo;memory game&rdquo; &nbsp;&middot;&nbsp; &ldquo;what time is it&rdquo; &nbsp;&middot;&nbsp; &ldquo;turn purple&rdquo;
 </div>
 
@@ -1238,7 +1399,7 @@
   }, { passive: true });
 
   addEventListener('pointerdown', e => {
-    if (e.target.closest('.voice-ui, #connectToggle')) return;
+    if (e.target && e.target.closest && e.target.closest('.voice-ui, #connectToggle')) return;
     if (S.clockPhase) return;
     audio();
     // during a staring contest, any poke counts as you blinking
@@ -1259,7 +1420,8 @@
   }, { passive: true });
 
   addEventListener('keydown', e => {
-    if (e.target.closest('input, select, textarea, button')) return;
+    if (e.target && e.target.closest && e.target.closest('input, select, textarea, button')) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;   // leave modifier combos to the secret bits
     const k = e.key.toLowerCase();
     if (k === ' '){
       e.preventDefault();
@@ -1288,7 +1450,7 @@
 
   // No keyup handler and no stop-on-blur: listening is a mode now, so it
   // survives releasing the key and clicking away to something else.
-  addEventListener('keyup', e => { if (!e.target.closest('input, select, textarea, button') && e.key === ' ') e.preventDefault(); });
+  addEventListener('keyup', e => { if (!(e.target && e.target.closest && e.target.closest('input, select, textarea, button')) && e.key === ' ') e.preventDefault(); });
 
   let hintTimer = setTimeout(hideHint, 11000);
   function hideHint(){ clearTimeout(hintTimer); el.hint.classList.add('gone'); }
@@ -1617,6 +1779,8 @@
   window.enderResume = () => { updateMicLabel(); setTimeout(tryStart, 350); };
   window.enderMood = setMood;
   window.enderListenOff = () => setListen(false);
+  // camera.js and friends live in their own files and cannot see this closure
+  window.enderDiag = diag;
 
   // ---- face tracking ----------------------------------------------------
   // camera.js reports where your face is, already smoothed, in the same
@@ -1674,6 +1838,9 @@
 })();
 </script>
 <script src="/camera.js"></script>
+<script src="/hud.js"></script>
+<script src="/bomber.js"></script>
+<script src="/secrets.js"></script>
 <script src="/voice.js"></script>
 </body>
 </html>

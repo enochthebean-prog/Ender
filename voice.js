@@ -4,6 +4,7 @@
   const state=window.ENDER_VOICE={connected:false,paused:false,phase:'idle'};
   let history=[],active=null,connectController=null,connectionEpoch=0,saved={};
   const logs=[],metrics={};
+  state.metrics=metrics;            // the HUD reads these live
   try{saved=JSON.parse(localStorage.getItem('ender-connection')||'{}')||{};}catch{}
   $('endpoint').value=saved.endpoint||'http://localhost:1234';$('speed').value=saved.speed||'1';$('textOnly').checked=!!saved.textOnly;
   const config=()=>({endpoint:$('endpoint').value.trim(),token:$('apiToken').value.trim(),model:$('model').value});

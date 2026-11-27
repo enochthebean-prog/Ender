@@ -7,3 +7,5 @@ voices/*.onnx
 voices/*.onnx.json
 *.wav
 *.bak
+voices/kokoro/
+kokoro_sample.wav

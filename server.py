@@ -13,6 +13,38 @@ app.config['MAX_CONTENT_LENGTH'] = 128 * 1024
 voice_lock = threading.Lock()
 voices = {}
 
+# ---- Kokoro, an optional second speech engine -------------------------------
+# Better sounding than Piper and about seven times slower, so both are offered
+# and the voice menu decides. Voices are prefixed "kokoro:" to tell them apart.
+KOKORO_DIR = ROOT / 'voices' / 'kokoro'
+KOKORO_MODEL = KOKORO_DIR / 'kokoro-v1.0.onnx'
+KOKORO_BIN = KOKORO_DIR / 'voices-v1.0.bin'
+kokoro_lock = threading.Lock()
+_kokoro = None
+
+def kokoro_ready():
+    return KOKORO_MODEL.is_file() and KOKORO_BIN.is_file()
+
+def kokoro_names():
+    """Read the voice names out of the pack without loading the 310MB model."""
+    if not kokoro_ready():
+        return []
+    try:
+        import numpy
+        with numpy.load(KOKORO_BIN) as pack:
+            # English only: other languages mangle English text
+            return sorted(n for n in pack.files if n[:1] in ('a', 'b'))
+    except Exception:
+        app.logger.exception('could not read Kokoro voice pack')
+        return []
+
+def kokoro_engine():
+    global _kokoro
+    if _kokoro is None:
+        from kokoro_onnx import Kokoro
+        _kokoro = Kokoro(str(KOKORO_MODEL), str(KOKORO_BIN))
+    return _kokoro
+
 @app.before_request
 def local_only():
     g.started = time.perf_counter()
@@ -82,9 +114,19 @@ def javascript(): return send_from_directory(ROOT, 'voice.js')
 @app.get('/camera.js')
 def camera_script(): return send_from_directory(ROOT, 'camera.js')
 
+@app.get('/hud.js')
+def hud_script(): return send_from_directory(ROOT, 'hud.js')
+
+@app.get('/bomber.js')
+def bomber_script(): return send_from_directory(ROOT, 'bomber.js')
+
+@app.get('/secrets.js')
+def secrets_script(): return send_from_directory(ROOT, 'secrets.js')
+
 @app.get('/api/voices')
 def voice_list():
-    return jsonify(voices=[p.stem for p in sorted((ROOT/'voices').glob('*.onnx')) if p.with_suffix('.onnx.json').is_file()])
+    piper = [p.stem for p in sorted((ROOT/'voices').glob('*.onnx')) if p.with_suffix('.onnx.json').is_file()]
+    return jsonify(voices=piper + ['kokoro:' + n for n in kokoro_names()])
 
 @app.post('/api/models')
 def models():
@@ -206,12 +248,39 @@ def speak():
     text = body.get('text', '')
     if not isinstance(text, str) or not text.strip() or len(text)>8000: raise ValueError('Speech needs 1–8000 characters.')
     name = body.get('voice', 'en_US-lessac-medium')
+    if not isinstance(name, str): raise ValueError('Voice must be text.')
+    speed = float(body.get('speed', 1))
+    if not 0.6 <= speed <= 1.5: raise ValueError('Speech speed must be between 0.6 and 1.5.')
+
+    # ---- Kokoro branch ----
+    if name.startswith('kokoro:'):
+        short = name.split(':', 1)[1]
+        if short not in kokoro_names(): raise ValueError('That Kokoro voice is not installed.')
+        try:
+            import numpy, wave as wavelib
+            with kokoro_lock:
+                samples, rate = kokoro_engine().create(
+                    text, voice=short, speed=speed,
+                    lang='en-gb' if short.startswith('b') else 'en-us')
+            pcm = (numpy.clip(samples, -1.0, 1.0) * 32767).astype('<i2')
+            buffer = io.BytesIO()
+            with wavelib.open(buffer, 'wb') as wav:
+                wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(rate)
+                wav.writeframes(pcm.tobytes())
+            buffer.seek(0)
+            response = send_file(buffer, mimetype='audio/wav')
+            response.headers['X-Synthesis-Ms'] = str(round((time.perf_counter()-g.started)*1000))
+            return response
+        except ValueError: raise
+        except Exception:
+            app.logger.exception('Kokoro synthesis failed')
+            return jsonify(error='Kokoro could not generate speech. Check the server log.'), 500
+
+    # ---- Piper branch ----
     available = {p.stem:p for p in (ROOT/'voices').glob('*.onnx')}
-    if not isinstance(name,str) or name not in available: raise ValueError('Piper voice is missing. Run the setup script.')
+    if name not in available: raise ValueError('Piper voice is missing. Run the setup script.')
     try:
         from piper import PiperVoice, SynthesisConfig
-        speed = float(body.get('speed', 1))
-        if not 0.6 <= speed <= 1.5: raise ValueError('Speech speed must be between 0.6 and 1.5.')
         with voice_lock:
             if name not in voices: voices[name] = PiperVoice.load(str(available[name]))
             buffer = io.BytesIO()

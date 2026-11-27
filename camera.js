@@ -8,18 +8,36 @@
   const BUNDLE  = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + VERSION + '/vision_bundle.mjs';
   const WASM    = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + VERSION + '/wasm';
   const MODEL   = 'https://huggingface.co/litert-community/MediaPipe-FaceLandmarker/resolve/main/face_landmarker.task';
+  const HAND    = 'https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/resolve/main/hand_landmarker.task';
+  const POSE    = 'https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite/resolve/main/pose_landmarker_lite.task';
 
   const $ = id => document.getElementById(id);
-  const state = window.ENDER_CAMERA = { on:false, ready:false, present:false, closed:false, score:0, error:'' };
+  const state = window.ENDER_CAMERA = {
+    on:false, ready:false, present:false, closed:false, score:0, error:'',
+    landmarks:null, blend:null, matrix:null, tess:null,
+    hands:null, handSides:null, handLinks:null,
+    pose:null, poseLinks:null, poseError:"", handError:"", wantHands:false,
+    blinks:0, blinkRate:0, blinkTimes:[], seenSince:0
+  };
 
   const DETECT_MS = 66;      // ~15 detections a second, so the eyes keep 60fps
   const SHUT = 0.45;         // score above this counts as closed...
   const OPEN = 0.25;         // ...and must fall below this to count as open again
   const FRAMES = 2;          // consecutive closed detections before it counts
 
-  let landmarker = null, video = null, stream = null, raf = 0;
+  let landmarker = null, hands = null, pose = null, video = null, stream = null, raf = 0;
   let lastFrameTime = -1, lastDetect = 0, closedRun = 0, prevClosed = false, fired = false;
   let loading = false, lastSaid = '', smoothX = 0, smoothY = 0;
+
+  // The log lives in eyes.html's closure, so reach it through the window and
+  // never let a logging call be the thing that breaks a working model.
+  function diag(msg, bad){
+    try {
+      if (window.enderDiag) window.enderDiag(msg, bad);
+      // mirror into the v2 Debug panel too, which voice.js listens for
+      dispatchEvent(new CustomEvent('ender-debug', { detail:{ event:String(msg) } }));
+    } catch(err){ /* logging must never throw */ }
+  }
 
   function say(text){
     if (text === lastSaid) return;
@@ -37,8 +55,40 @@
       baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' },
       runningMode: 'VIDEO',
       numFaces: 1,
-      outputFaceBlendshapes: true
+      outputFaceBlendshapes: true,
+      outputFacialTransformationMatrixes: true   // head pose, for deep scan
     });
+    // the mesh connections, so other modes can draw a wireframe of your face
+    state.tess = FaceLandmarker.FACE_LANDMARKS_TESSELATION || null;
+
+    // Body and hands are extra models, only wanted by the deep scan. Each is
+    // loaded separately and a failure must never take face tracking down.
+    try {
+      const { PoseLandmarker } = await import(BUNDLE);
+      pose = await PoseLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: POSE, delegate: 'GPU' },
+        runningMode: 'VIDEO',
+        numPoses: 1
+      });
+      state.poseLinks = PoseLandmarker.POSE_CONNECTIONS || null;
+      diag('body tracking ready');
+    } catch(err){
+      pose = null;
+      diag('body model unavailable: ' + (err && err.name || err), true);
+    }
+    try {
+      const { HandLandmarker } = await import(BUNDLE);
+      hands = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: HAND, delegate: 'GPU' },
+        runningMode: 'VIDEO',
+        numHands: 2
+      });
+      state.handLinks = HandLandmarker.HAND_CONNECTIONS || null;
+      diag('hand tracking ready');
+    } catch(err){
+      hands = null;
+      diag('hand model unavailable: ' + (err && err.name || err), true);
+    }
     return landmarker;
   }
 
@@ -90,20 +140,46 @@
     try { result = landmarker.detectForVideo(video, now); }
     catch(err){ return; }                       // a dropped frame is not worth reporting
 
+    // Body and hands, only while something is actually looking at them.
+    // Running extra models every frame for nobody costs framerate for free.
+    if (state.wantHands){
+      if (pose){
+        try {
+          const pr = pose.detectForVideo(video, now);
+          state.pose = (pr && pr.landmarks && pr.landmarks.length) ? pr.landmarks[0] : null;
+        } catch(err){ state.pose = null; state.poseError = String(err && err.message || err); }
+      }
+      if (hands){
+        try {
+          const hr = hands.detectForVideo(video, now);
+          state.hands = (hr && hr.landmarks && hr.landmarks.length) ? hr.landmarks : null;
+          state.handSides = (hr && hr.handedness) ? hr.handedness.map(h => (h[0] && h[0].categoryName) || '?') : null;
+        } catch(err){ state.hands = null; state.handSides = null; state.handError = String(err && err.message || err); }
+      }
+    } else if (state.hands || state.pose){
+      state.hands = null; state.handSides = null; state.pose = null;
+    }
+
+    const wasPresent = state.present;
     state.present = !!(result.faceLandmarks && result.faceLandmarks.length);
+    if (state.present && !wasPresent) state.seenSince = now;
     const shapes = result.faceBlendshapes && result.faceBlendshapes[0];
     if (!state.present || !shapes || !shapes.categories){
       closedRun = 0; prevClosed = false; fired = false;
+      state.landmarks = null; state.seenSince = 0;
       if (window.enderLookAtFace) window.enderLookAtFace(0, 0, false);
       say('No face in view.');
       return;
     }
 
-    let left = 0, right = 0;
-    for (const c of shapes.categories){
-      if (c.categoryName === 'eyeBlinkLeft') left = c.score;
-      else if (c.categoryName === 'eyeBlinkRight') right = c.score;
-    }
+    // Everything the model gives us, kept for whoever wants it. We used to
+    // read two numbers out of fifty-two and throw the mesh away entirely.
+    state.landmarks = result.faceLandmarks[0];
+    state.matrix = (result.facialTransformationMatrixes || [])[0] || null;
+    const blend = state.blend || (state.blend = {});
+    for (const c of shapes.categories) blend[c.categoryName] = c.score;
+
+    let left = blend.eyeBlinkLeft || 0, right = blend.eyeBlinkRight || 0;
     // Both eyes, so a wink cannot end a staring contest. Mirroring the image
     // swaps left/right, which taking the minimum makes irrelevant.
     const score = Math.min(left, right);
@@ -115,7 +191,14 @@
 
     if (closed){
       closedRun++;
-      if (closedRun >= FRAMES && !fired){ fired = true; if (window.enderSawBlink) window.enderSawBlink(); }
+      if (closedRun >= FRAMES && !fired){
+        fired = true;
+        state.blinks++;
+        state.blinkTimes.push(now);
+        while (state.blinkTimes.length && now - state.blinkTimes[0] > 60000) state.blinkTimes.shift();
+        state.blinkRate = state.blinkTimes.length;          // blinks in the last minute
+        if (window.enderSawBlink) window.enderSawBlink();
+      }
     } else {
       closedRun = 0; fired = false;
     }
